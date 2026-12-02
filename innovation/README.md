@@ -256,6 +256,25 @@ Until you run `install-task.ps1` once from an elevated PowerShell, API deploys a
 (SERVER_DEPLOY=unavailable: such issues wait, still approved); front-end builds work without it.
 Screenshots are published to the `loop-screenshots` branch of this repo (images only; nothing serves it).
 
+## Shared kit (kit.lock.json)
+
+Part of this directory is the shared innovation-loop kit, pinned by `kit.lock.json` (kit version + the
+LF-normalized SHA-256 of every kit-owned file). The kit owns the elevated side (`elevated-task.ps1`,
+`deploy-server.ps1`, `rollback-server.ps1`, `lib.ps1`, `install-task.ps1`), the reduced-token launcher
+(`LowRights.cs`), `rollback.ps1`, `wait-ci.ps1`, `clear-needs-ve.ps1`, the browser lock and `smoke.mjs`.
+Everything not listed in the lock (config, hooks, `run-loop.ps1`, `gate-rules.ps1`, `guard.mjs`,
+`check-approval.ps1`, `merge-pr.ps1`, `deploy.ps1`, LOOP.md, ...) is still this loop's own and moves into the
+kit release by release (plan: `D:\projects\plans\2026-12-02-server-architecture\phase4\loop-kit.md`).
+
+- **Never edit a kit-owned file here.** Change the kit (`~\.claude\skills\loop-scaffold\kit`, moving to the
+  homelab repo), seal a new release (`tools\new-release.ps1`), then `tools\sync-kit.ps1 -Destination
+  <checkout>\innovation -Version <v>` in a branch of every loop repo, and PR.
+- **Check:** `powershell -ExecutionPolicy Bypass -File innovation\verify-kit.ps1` prints `KIT PASS <version>`
+  (the kit's `verify-loop.ps1` runs it too). A hand edit prints `KIT FAIL`.
+- Elevated copies: after merging a kit upgrade that changes an elevated file, refresh
+  `C:\ProgramData\innovation-loop-<project>\bin` as before (`install-task.ps1 -ElevatedOnly`, elevated);
+  run-loop.ps1 keeps refusing server deploys while the copy differs.
+
 ## Where things are
 
 | Path                                                                       | What                                                     |
