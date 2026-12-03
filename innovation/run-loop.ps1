@@ -94,6 +94,7 @@ param(
 )
 . "$PSScriptRoot\lib.ps1"
 . "$PSScriptRoot\gate-rules.ps1"  # slots, specs, retry rule, precheck, session planning (pure functions)
+. "$PSScriptRoot\lessons.ps1"       # innovation/LESSONS.md: lessons from past failures (build headers, LOOP-LESSON -> PR)
 . "$PSScriptRoot\context-pack.ps1"  # the ops hub's context pack for a build (advisory; none = build as before)
 $script:ContextPacksDir = 'D:\hub\state\packs'
 $script:ContextPackOf = @{}   # build issue -> was a hub pack used (run data: compare turns and cost with and without)
@@ -441,6 +442,67 @@ function Publish-SpecProgress {
     return @($done)
 }
 
+# innovation/LESSONS.md as main has it now (the hub clone's origin/main), else this checkout's copy; only the valid
+# lines (lessons.ps1 Get-LessonLines: format, cap, no rule-weakening wording). Read once per run.
+$script:RunLessons = $null
+function Get-RunLessons {
+    if ($null -ne $script:RunLessons) { return @($script:RunLessons) }
+    $t = ''
+    try { $r = Invoke-Git -Repo $script:Clone -Arguments @('show', 'origin/main:innovation/LESSONS.md') -AllowFail -Quiet; if ($r.Code -eq 0) { $t = (@($r.Output) -join "`n") } } catch { }
+    if (-not $t) { $lp = Join-Path $ScriptsDir 'LESSONS.md'; if (Test-Path -LiteralPath $lp -PathType Leaf) { $t = [IO.File]::ReadAllText($lp) } }
+    $script:RunLessons = @(Get-LessonLines $t)
+    return @($script:RunLessons)
+}
+# All assistant text of a session transcript plus its final result.
+function Get-SessionText {
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return '' }
+    $sb = New-Object Text.StringBuilder
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        if ($line -notmatch '"type":"(assistant|result)"') { continue }
+        try { $o = $line | ConvertFrom-Json } catch { continue }
+        if ("$($o.type)" -eq 'result') { [void]$sb.AppendLine("$($o.result)"); continue }
+        foreach ($c in @($o.message.content)) { if ($c -and "$($c.type)" -eq 'text') { [void]$sb.AppendLine("$($c.text)") } }
+    }
+    return $sb.ToString()
+}
+# LOOP-LESSON lines printed by this run's build sessions -> one pull request on the hub repo that adds the valid, new
+# ones to innovation/LESSONS.md (lessons.ps1). innovation/ is protected, so the owner reviews and merges it. One
+# lessons PR at a time: while one is open, new lessons are added to its branch. Only the runner pushes it. Never throws.
+function Invoke-LessonsPr {
+    $touched = $false
+    try {
+        $txt = (@($sessions | Where-Object { $_ -and $_.Kind -eq 'build' } | ForEach-Object { Get-SessionText $_.Path }) -join "`n")
+        if ($txt -notmatch 'LOOP-LESSON:') { return }
+        Invoke-Git -Repo $script:Clone -Arguments @('fetch', '-q', 'origin', '--prune') -Quiet | Out-Null
+        $cur = Invoke-Git -Repo $script:Clone -Arguments @('show', 'origin/main:innovation/LESSONS.md') -AllowFail -Quiet
+        if ($cur.Code -ne 0) { Write-Log 'lessons: innovation/LESSONS.md is not on main; no lessons PR' 'WARN'; return }
+        $open = @(Get-GhJson @('pr', 'list', '-R', $script:HubRepo, '--state', 'open', '--json', 'number,headRefName', '--limit', '100') | ForEach-Object { $_ } | Where-Object { $_ -and "$($_.headRefName)" -match '^loop/lessons-\d{8}-\d{6}$' } | Select-Object -First 1)
+        $branch = "loop/lessons-$RunId"; $base = 'origin/main'; $prNo = 0
+        if ($open.Count) { $branch = "$($open[0].headRefName)"; $base = "origin/$branch"; $prNo = [int]$open[0].number }
+        $baseText = $(if ($prNo) { (@((Invoke-Git -Repo $script:Clone -Arguments @('show', "${base}:innovation/LESSONS.md") -Quiet).Output) -join "`n") } else { (@($cur.Output) -join "`n") })
+        $sel = Select-NewLessons -Text $txt -Existing @(Get-LessonLines $baseText -Cap 1000)
+        foreach ($x in @($sel.Refused)) { Write-Log "lessons: refused ($($x.Why)): $($x.Text)" 'WARN'; [void]$runNotes.Add("a LOOP-LESSON line was refused ($($x.Why))") }
+        if (-not @($sel.New).Count) { Write-Log 'lessons: no new valid lesson in this run'; return }
+        if ($DryRun) { Write-Log "lessons: dry run, would add to $branch$(if ($prNo) { " (PR #$prNo)" }): $(@($sel.New) -join ' | ')"; return }
+        $merged = Merge-LessonsFile -Text $baseText -NewLines @($sel.New)
+        $touched = $true
+        Invoke-Git -Repo $script:Clone -Arguments @('checkout', '-q', '-f', '-B', $branch, $base) -Quiet | Out-Null
+        [IO.File]::WriteAllText((Join-Path $script:Clone 'innovation\LESSONS.md'), $merged, (New-Object Text.UTF8Encoding $false))
+        Invoke-Git -Repo $script:Clone -Arguments @('add', '--', 'innovation/LESSONS.md') -Quiet | Out-Null
+        Invoke-Git -Repo $script:Clone -Arguments @('commit', '-q', '-m', "Loop lessons from run $RunId", '-m', (@($sel.New) -join "`n")) -Quiet | Out-Null
+        Invoke-Git -Repo $script:Clone -Arguments @('push', '-q', 'origin', "HEAD:refs/heads/$branch") -Quiet | Out-Null   # a new branch, or a fast-forward of the open lessons PR
+        if (-not $prNo) {
+            $bp = Join-Path $script:LoopHome "work\lessons-pr-$RunId.md"
+            $body = @($script:Marker, "Lessons the build sessions of run ``$RunId`` printed (``LOOP-LESSON``) after understanding a failure's root cause, checked by lessons.ps1 (format, length, no rule-weakening wording). Merge to give them to every later build session; close to drop them.", '') + @($sel.New) + @('', 'Opened by run-loop.ps1. `innovation/` is protected: only the owner merges this.')
+            [IO.File]::WriteAllText($bp, ($body -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
+            $r = Invoke-Gh -Arguments @('pr', 'create', '-R', $script:HubRepo, '--base', 'main', '--head', $branch, '--title', "Loop lessons from run $RunId", '--body-file', $bp) -Quiet
+            Write-Log "lessons: opened a PR with $(@($sel.New).Count) lesson(s): $(@($r.Output) | Select-Object -Last 1)"
+        } else { Write-Log "lessons: added $(@($sel.New).Count) lesson(s) to the open lessons PR #$prNo" }
+        [void]$runNotes.Add("lessons: $(@($sel.New).Count) new lesson(s) proposed in $(if ($prNo) { "PR #$prNo" } else { "a new PR ($branch)" }) for the owner to merge")
+    } catch { Write-Log "lessons: no lessons PR ($_)" 'WARN' }
+    finally { if ($touched) { try { Invoke-Git -Repo $script:Clone -Arguments @('checkout', '-q', '-f', '--detach', 'origin/main') -AllowFail -Quiet | Out-Null } catch { } } }
+}
 # The run header + the LOOP.md sections one session needs. Returns the prompt path.
 function New-SessionPrompt {
     param([string]$Kind, [int]$Issue = 0, [string]$SessionModel, [int]$Turns, [datetime]$SessionDeadline, $Q, [string[]]$CloneLines, [string]$LiveHead,
@@ -463,6 +525,8 @@ function New-SessionPrompt {
         $su = 'no'; if ($ServerUsed) { $su = "yes ($ServerUsed): at most one server deploy per run, so if this change needs one, skip it (section 3 step 3)" }
         $lines += "- SERVER_DEPLOYED_THIS_RUN: $su"
         if ($BuiltLine) { $lines += "- EARLIER_THIS_RUN: $BuiltLine" }
+        # innovation/LESSONS.md (lessons.ps1): context from past failures, never over the hard rules
+        $lines += @(Format-LessonPromptLines -Lessons @(Get-RunLessons))
         $lines += @($ExtraLines)
     } else {
         $sections = Get-PromptSections 'propose'
@@ -899,6 +963,8 @@ try {
         }
     }
     if ($mode -eq 'FULL') { . $phaseA }
+    # LOOP-LESSON lines of this run's build sessions -> a pull request on innovation/LESSONS.md (the owner merges it)
+    if ($mode -eq 'FULL') { Invoke-LessonsPr }
 
     # ---- Phase B: one proposal session, only when a slot is free ---------------------------------
     if (-not $stopRun) {
