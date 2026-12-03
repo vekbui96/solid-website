@@ -14,7 +14,7 @@ outside the loop. No issue or label is needed. The loop never touches issues wit
 
 The `InnovationLoop` task runs `run-loop.ps1` daily at 13:17; the shared watcher
 (`innovation-loop-watch`, every 10 min) also starts it when you approve a proposal, and for a research run
-when fewer than 5 proposals await your review (at most once an hour, never twice for the same open
+when fewer than 3 proposals await your review (at most once an hour, never twice for the same open
 set). The shared setup (lock, preflight, the elevated selftest, the queue precheck, the clones) runs once in
 PowerShell; then it starts **one headless `claude -p` session per job** (`--permission-mode dontAsk`,
 explicit allowlist, `guard.mjs` PreToolUse hook told the session kind) under a reduced token, each with a
@@ -36,7 +36,7 @@ one long session re-reading its whole context. Each run:
    first, then the docs, the code and the live site, opens the next slices of any spec you approved, then
    new `loop:proposal` issues (or one spec), up to 3.
 
-**Proposal slots (one rule everywhere).** A proposal holds one of the 5 slots while it awaits
+**Proposal slots (one rule everywhere).** A proposal holds one of the 3 slots (caps.maxOpen, 5 until 2026-12-03) while it awaits
 your review: open, `loop:proposal`, and neither `approved` nor `loop:failed`. A spec awaiting review is one
 proposal; its slices take slots as they are opened, ahead of new ideas; at most one unapproved spec at a
 time. Approved work is your build queue and does not block new ideas. The loop (`check-approval.ps1 -Slots`,
@@ -125,6 +125,17 @@ Edit it in `D:\projects\solid-website\innovation`, commit, push; the next run pi
 - A visible change arrives with **before/after screenshots** in its PR and success comment (phone width, plus
   desktop when the desktop layout changed); "No visible change." otherwise.
 - To reject: close the issue. The loop will not propose it again.
+- **Auto-approval of small ideas (ops hub, since 2026-12-03).** The hub may label a small front-end proposal
+  `loop:auto` (docs, tests, copy or a small fix, judged from the proposal's Goal / Auto-class / Files / Size
+  lines by the hub's rule, never by the model's claim alone) and post a notice; after 24 h without a veto
+  (`loop:hold` or Hold in the hub inbox, closing it, editing the body, or your own `approved`) the hub writes
+  a provenance record in `D:\hub\state\auto-approve` and adds `approved`. `check-approval.ps1` treats that
+  approval as `auto` only with a matching record (same label event), `loop:auto` still on, no `loop:hold` /
+  `loop:auto-stopped` and an unchanged body; any other `approved` is yours. Before merging, `merge-pr.ps1`
+  checks the PR against the record's rule; if it grew (`MERGE-PR AUTO-SCOPE`) nothing is merged, the PR stays
+  open and the runner labels the issue `loop:auto-stopped` (removing `loop:auto` and `loop:in-progress`).
+  To build it anyway, remove and re-add `approved` and remove `loop:auto-stopped`; the next run continues
+  the open PR. Summaries and run data say `approval: auto (ops hub, 24 h veto window, no hold)`.
 
 ## Labels
 
@@ -139,6 +150,9 @@ Edit it in `D:\projects\solid-website\innovation`, commit, push; the next run pi
 | `loop:deployed`    | shipped, verified live, closed           |
 | `loop:failed`      | failed or rolled back; read the comments |
 | `loop:retried`     | its one automatic retry was used         |
+| `loop:auto`        | the ops hub will auto-approve it in 24 h |
+| `loop:hold`        | your veto of that auto-approval          |
+| `loop:auto-stopped`| the auto-approved build grew; yours now  |
 | `area:frontend` | which repo(s) it touches | the loop, when opening the issue |
 | `area:backend` | which repo(s) it touches | the loop, when opening the issue |
 | `area:both` | which repo(s) it touches | the loop, when opening the issue |
@@ -281,6 +295,27 @@ keeps its logs) and the elevated home to `C:\ProgramData\innovation-loop-portfol
 Until you run `install-task.ps1` once from an elevated PowerShell, API deploys are unavailable
 (SERVER_DEPLOY=unavailable: such issues wait, still approved); front-end builds work without it.
 Screenshots are published to the `loop-screenshots` branch of this repo (images only; nothing serves it).
+
+## Checkpoints and step limits (2026-12-03)
+
+The runner keeps `<LOOP_HOME>\state\checkpoints\<issue>.json` for every build (schema 1: `current` step and
+status, `done` steps, PR, branch, head, and `ended` with the runner's outcome). This loop has no progress
+script, so the runner derives the step every 15 s from what the session left: `plan` from the session start,
+`test` from the first `test-gate` call, `ci` from a `wait-ci` call, `merge` from `merge-pr`, `deploy`
+from the merge record, `done` / failed `verify` from the deploy and rollback records. A merge that is not yet
+deployed or rolled back keeps it at `deploy` whatever follows.
+
+Step limits (`loop.config.json` `stepMinutes`, the contract's values) are enforced on what the runner can
+see: `plan` 40 min (approval + plan + branch), `test` 55 min (test + pr; a CI fix round starts it again),
+`ci` 60 min. `merge`, `deploy` and `verify` have none (their scripts own their timeouts; a deploy is never
+killed halfway). A session over its limit is killed (`session build-<n> killed at step <s>: over its <M> min
+step limit`) and the issue gets `loop:failed` class `step-timeout`, retried once like `timeout`.
+
+The next build of the same issue reads the checkpoint: with an open PR whose head is unchanged its prompt
+says `RESUME: steps done: ...` and the session continues that PR; otherwise `RESUME: none (<why>)`. A
+checkpoint stopped at merge, deploy or verify is never resumed: the deploy-certainty check decides (uncertain =
+the needs-Ve flag). Run data has an `issues` array (runner outcome, approval, cost) for every build, and a
+run that errors still writes FAILED run data.
 
 ## Context packs from the ops hub
 

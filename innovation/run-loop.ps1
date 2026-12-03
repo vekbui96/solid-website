@@ -271,7 +271,8 @@ function Publish-ViaSpecNotices {
         } catch { Write-Log "#${n}: auto-approval notice failed: $_" 'WARN' }
     }
 }
-# 'via-spec #<spec>' when the queue says the issue is auto-approved through its spec, else 'label'.
+# 'via-spec #<spec>' when the queue says the issue is auto-approved through its spec, 'auto' when the ops hub
+# approved it (check-approval.ps1: a matching provenance record), else 'label'.
 function Get-QueueApproval {
     param($Q, [int]$Issue)
     if ($null -eq $Q -or -not ($Q.PSObject.Properties.Name -contains 'approvals') -or $null -eq $Q.approvals) { return 'label' }
@@ -347,7 +348,7 @@ function Format-Deferred {
 # marker (gate-rules.ps1 Get-UnfinishedFailure: timeout / max-turns are retried once; anything merged in
 # that session is not). Never throws.
 function Close-UnfinishedIssues {
-    param([int[]]$Issues, [string]$EndClass, [datetime]$Since, [int]$LimitMinutes, [string]$SessionModel = '')
+    param([int[]]$Issues, [string]$EndClass, [datetime]$Since, [int]$LimitMinutes, [string]$SessionModel = '', [string]$StepNote = '')
     $closed = @()
     foreach ($n in @($Issues | Where-Object { $_ -gt 0 } | Sort-Object -Unique)) {
         try {
@@ -359,7 +360,7 @@ function Close-UnfinishedIssues {
                 $rec = Read-RepoState 'merge' $n $repo.name
                 if ($rec -and $rec.mergedUtc -and ([datetime]$rec.mergedUtc).ToUniversalTime() -ge $Since.ToUniversalTime()) { $mergeSha = (@($mergeSha, "$($repo.name)@$($rec.mergeSha)") | Where-Object { $_ }) -join ', ' }
             }
-            $f = Get-UnfinishedFailure -EndClass $EndClass -MergeSha $mergeSha -TimeoutMinutes $LimitMinutes -Who $OwnerName
+            $f = Get-UnfinishedFailure -EndClass $EndClass -MergeSha $mergeSha -TimeoutMinutes $LimitMinutes -Who $OwnerName -StepNote $StepNote
             $body = "$($script:Marker)`n$(Format-FailureMarker -Class $f.Class -Outcome 'failed' -Model $SessionModel)`n## Synopsis`n`n$($f.Synopsis)`n`n## Details`n`n" +
                 "Run ``$RunId`` ended its build session with ``$EndClass`` while this issue still carried loop:in-progress. Failure class ``$($f.Class)``: $(Get-FailureDescription $f.Class). " +
                 "Posted by run-loop.ps1 after the session stopped; see logs\run-$RunId.log and the session transcript.`n"
@@ -518,7 +519,8 @@ function New-SessionPrompt {
         $lines += "- JOB: build issue #$Issue, and only it (section 3). Then end (section 6). This session opens no proposals: a separate session does that."
         $lines += "- ISSUE: $Issue   (retry: $retry)"
         $ap = Get-QueueApproval $Q $Issue
-        if ($ap -ne 'label') { $lines += "- APPROVAL: $ap   (a slice auto-approved by $OwnerName's approval of its spec: it has no `approved` label of its own and needs none; check-approval.ps1 -Issue $Issue shows approval via-spec. Say `approval: $ap` in your summary.)" }
+        if ($ap -eq 'auto') { $lines += "- APPROVAL: $($script:AutoApprovalText)   (the ops hub approved this small proposal after its 24 h veto window; check-approval.ps1 -Issue $Issue shows approval auto. Keep the change inside the proposal's **Files:** and **Size:** lines: merge-pr.ps1 checks the PR against the hub's small-change rule and answers MERGE-PR AUTO-SCOPE when it grew (section 3). Say ``approval: $($script:AutoApprovalText)`` in your summary.)" }
+        elseif ($ap -ne 'label') { $lines += "- APPROVAL: $ap   (a slice auto-approved by $OwnerName's approval of its spec: it has no `approved` label of its own and needs none; check-approval.ps1 -Issue $Issue shows approval via-spec. Say `approval: $ap` in your summary.)" }
         else { $lines += "- APPROVAL: label ($OwnerName added `approved`)" }
         $sdNote = ''; if ($script:ServerEnabled -and $serverDeploy -notlike 'available*') { $sdNote = "($serverWhy) -> if this change needs a server deploy, skip it (section 3 step 3)" }
         $lines += "- SERVER_DEPLOY: $serverDeploy   $sdNote"
@@ -609,13 +611,197 @@ function Set-PrecheckRefused {
     } catch { Write-Log "pre-check: could not mark #${Issue}: $_" 'WARN' }
 }
 
+# ---- checkpoints and step limits (contract A and B; gate-rules.ps1 Get-BuildStage / New-Checkpoint) -------------
+# What a build session of #$Issue left behind since $Since: the logs of the scripts it ran (logs\test-gate-<n>-*,
+# wait-ci-<pr>-*, merge-pr-<n>-<pr>-*, deploy-<n>-*, rollback-<n>-*; their names carry the start time) and the
+# records in state\ (ci-wait, merge, deploy, rollback). One build session at a time (the run lock), so a wait-ci
+# log since the session started is this build's. Never throws.
+function Get-StageSignals {
+    param([int]$Issue, [datetime]$Since)
+    $out = New-Object System.Collections.ArrayList
+    $lo = $Since.AddMinutes(-1)
+    $ts = { param([string]$T) [datetime]::ParseExact($T, 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime() }
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $script:LoopHome 'logs') -File -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $lo })) {
+            $n = $f.Name
+            if ($n -match "^test-gate-$Issue-[A-Za-z0-9_]+-(\d{8}-\d{6})\.log$") { [void]$out.Add([pscustomobject]@{ Kind = 'test-gate'; At = (& $ts $Matches[1]); Repo = ''; Pr = 0; HeadSha = '' }) }
+            elseif ($n -match '^wait-ci-(\d+)-(\d{8}-\d{6})\.log$') { [void]$out.Add([pscustomobject]@{ Kind = 'wait-ci'; At = (& $ts $Matches[2]); Repo = ''; Pr = [int]$Matches[1]; HeadSha = '' }) }
+            elseif ($n -match "^merge-pr-$Issue-(\d+)-(\d{8}-\d{6})\.log$") { [void]$out.Add([pscustomobject]@{ Kind = 'merge-pr'; At = (& $ts $Matches[2]); Repo = ''; Pr = [int]$Matches[1]; HeadSha = '' }) }
+            elseif ($n -match "^(deploy|rollback)-$Issue-(\d{8}-\d{6})\.log$") { [void]$out.Add([pscustomobject]@{ Kind = 'deploy'; At = (& $ts $Matches[2]); Repo = ''; Pr = 0; HeadSha = '' }) }
+        }
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $script:LoopHome 'state') -File -Filter 'ci-wait-*.json' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $lo })) {
+            $w = Read-JsonFile $f.FullName
+            if ($w -and $w.firstUtc -and [int]$w.pr -gt 0) {
+                $rn = ''; foreach ($repo in $script:Repos) { if ($f.BaseName -eq "ci-wait-$($repo.name)-$($w.pr)") { $rn = $repo.name } }
+                [void]$out.Add([pscustomobject]@{ Kind = 'wait-ci'; At = ([datetime]$w.firstUtc).ToUniversalTime(); Repo = $rn; Pr = [int]$w.pr; HeadSha = "$($w.headSha)" })
+            }
+        }
+        foreach ($repo in $script:Repos) {
+            $m = Read-RepoState 'merge' $Issue $repo.name
+            if ($m -and $m.mergedUtc) { [void]$out.Add([pscustomobject]@{ Kind = 'merged'; At = ([datetime]$m.mergedUtc).ToUniversalTime(); Repo = $repo.name; Pr = [int]$m.pr; HeadSha = "$($m.headSha)" }) }
+            $d = Read-RepoState 'deploy' $Issue $repo.name
+            if ($d -and $d.finishedUtc) {
+                $k = 'deploy'; if ("$($d.status)" -match '^DEPLOY OK') { $k = 'deploy-ok' } elseif ("$($d.status)" -match '^DEPLOY ROLLED-BACK') { $k = 'rolled-back' }
+                [void]$out.Add([pscustomobject]@{ Kind = $k; At = ([datetime]$d.finishedUtc).ToUniversalTime(); Repo = $repo.name; Pr = 0; HeadSha = '' })
+            }
+            $r = Read-RepoState 'rollback' $Issue $repo.name
+            if ($r -and $r.utc -and "$($r.status)" -match '^ROLLBACK OK') { [void]$out.Add([pscustomobject]@{ Kind = 'rolled-back'; At = ([datetime]$r.utc).ToUniversalTime(); Repo = $repo.name; Pr = 0; HeadSha = '' }) }
+        }
+    } catch { Write-Log "checkpoint #${Issue}: reading the stage signals failed: $_" 'WARN' }
+    return @($out)
+}
+
+# The PR of a checkpoint as GitHub has it now: State (open | closed | merged | ''), HeadSha, Branch, Repo (name).
+# $RepoName '' = try each repo, keep the PR whose branch is loop/<issue>-*. Never throws.
+function Get-CheckpointPr {
+    param([int]$Issue, [int]$Pr, [string]$RepoName = '')
+    $none = [pscustomobject]@{ State = ''; HeadSha = ''; Branch = ''; Repo = '' }
+    if ($Pr -le 0) { return $none }
+    foreach ($repo in @($script:Repos | Where-Object { -not $RepoName -or $_.name -eq $RepoName })) {
+        try {
+            $p = Get-GhJson @('api', "repos/$($repo.slug)/pulls/$Pr")
+            if ("$($p.head.ref)" -notmatch "^loop/$Issue-") { continue }
+            $st = "$($p.state)"; if ($p.merged) { $st = 'merged' }
+            return [pscustomobject]@{ State = $st; HeadSha = "$($p.head.sha)"; Branch = "$($p.head.ref)"; Repo = $repo.name }
+        } catch { }
+    }
+    return $none
+}
+
+# Rewrites state\checkpoints\<issue>.json when the build's stage changed (or with -Ended, the runner's end record).
+# Returns the stage (gate-rules.ps1 Get-BuildStage), $null on any error (logged; the build goes on).
+$script:CpState = @{}
+function Update-BuildCheckpoint {
+    param([int]$Issue, [datetime]$SessionStart, $Ended = $null)
+    try {
+        $st = Get-BuildStage -SessionStart $SessionStart -Signals @(Get-StageSignals -Issue $Issue -Since $SessionStart)
+        $c = $script:CpState[$Issue]
+        if (-not $c -or $c.Start -ne $SessionStart) { $c = @{ Start = $SessionStart; Key = ''; Head = ''; Branch = ''; PrRepo = '' }; $script:CpState[$Issue] = $c }
+        if ($st.Key -eq $c.Key -and -not $Ended) { return $st }
+        if ($st.Pr -gt 0) {
+            $pp = Get-CheckpointPr -Issue $Issue -Pr $st.Pr -RepoName $st.PrRepo
+            if ($pp.HeadSha) { $c.Head = $pp.HeadSha; $c.Branch = $pp.Branch; $c.PrRepo = $pp.Repo }
+        }
+        if ($c.Head) { $st.HeadSha = $c.Head }
+        if ($c.PrRepo -and -not $st.PrRepo) { $st.PrRepo = $c.PrRepo }
+        $path = Join-Path $script:LoopHome "state\checkpoints\$Issue.json"
+        $cp = New-Checkpoint -Repo $script:HubRepo -Issue $Issue -RunId $RunId -Stage $st -Previous (Read-CheckpointFile $path) -Branch $c.Branch -Ended $Ended
+        Save-CheckpointFile -Path $path -Checkpoint $cp
+        if ($st.Key -ne $c.Key) {
+            $h7 = "$($st.HeadSha)"; if ($h7.Length -gt 7) { $h7 = $h7.Substring(0, 7) }
+            Write-Log "checkpoint #${Issue}: step $($st.Step) ($($st.Status)) since $($st.Since.ToLocalTime().ToString('HH:mm:ss'))$(if ($st.Pr -gt 0) { "; PR #$($st.Pr)$(if ($h7) { " head $h7" })" })"
+        }
+        $c.Key = $st.Key
+        return $st
+    } catch { Write-Log "checkpoint #${Issue}: not written: $_" 'WARN'; return $null }
+}
+
+# lib.ps1 Start-ReducedAndWait, waiting in -PollSeconds chunks: after each one $OnPoll may return a reason to kill
+# the session's process tree now ('' = carry on). Returns what Start-ReducedAndWait returns plus Killed (the reason).
+# A copy here, not a change to lib.ps1: lib.ps1 is part of the elevated copy (install-task.ps1 -ElevatedOnly).
+function Start-ReducedAndWatch {
+    param([string]$File, [string]$ArgumentString, [string]$WorkDir, [string]$StdIn = '', [string]$StdOut, [string]$StdErr, [int]$TimeoutMinutes,
+        [scriptblock]$OnPoll = $null, [int]$PollSeconds = 15)
+    Initialize-LowRights
+    $cmdLine = '"' + $File + '" ' + $ArgumentString
+    $r = [InnovationLoopLowRights]::Start($File, $cmdLine, $WorkDir, $StdIn, $StdOut, $StdErr) -split '\|', 3
+    $childPid = [int]$r[0]; $h = [long]$r[1]
+    try {
+        $state = ''
+        try { $state = Get-TokenState -ProcessId $childPid } catch { $state = "unreadable: $_" }
+        Write-Log "reduced child pid $childPid via $($r[2]); token: $state"
+        if (-not (Test-TokenReduced $state)) {
+            & taskkill.exe /PID $childPid /T /F 2>&1 | Out-Null
+            throw "child token is not reduced ($state); killed it (failing closed)"
+        }
+        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        while ($true) {
+            $left = ($deadline - (Get-Date)).TotalMilliseconds
+            if ($left -le 0) { & taskkill.exe /PID $childPid /T /F 2>&1 | Out-Null; return @{ TimedOut = $true; ExitCode = $null; Pid = $childPid; Token = $state; Killed = '' } }
+            $code = [InnovationLoopLowRights]::Wait($h, [uint32][math]::Ceiling([math]::Min($left, $PollSeconds * 1000)))
+            if ($code -ne -1) { return @{ TimedOut = $false; ExitCode = [long]$code; Pid = $childPid; Token = $state; Killed = '' } }
+            $why = ''
+            if ($OnPoll) { try { $why = "$(& $OnPoll)" } catch { Write-Log "session watch: $_" 'WARN' } }
+            if ($why) { & taskkill.exe /PID $childPid /T /F 2>&1 | Out-Null; return @{ TimedOut = $false; ExitCode = $null; Pid = $childPid; Token = $state; Killed = $why } }
+        }
+    } finally { [InnovationLoopLowRights]::CloseProcess($h) }
+}
+
+# After a build session: did merge-pr.ps1 stop an auto-approved change (MERGE-PR AUTO-SCOPE, state\auto-stopped-<n>)?
+# Then the runner, never the session: the PR stays open, the issue gets loop:auto-stopped and loses loop:auto,
+# loop:in-progress (and a loop:failed the session may have added), and one loop comment says why. Returns the
+# record (or $null). Never throws.
+function Invoke-AutoStopped {
+    param([int]$Issue, [datetime]$Since)
+    $rec = Read-State "auto-stopped-$Issue"
+    if (-not $rec -or -not $rec.atUtc -or ([datetime]$rec.atUtc).ToUniversalTime() -lt $Since.ToUniversalTime()) { return $null }
+    Write-Log "build #${Issue}: stopped before the merge, the auto-approved change $($rec.why) (PR #$($rec.pr) in $($rec.repo) left open)" 'WARN'
+    try {
+        $body = "$($script:Marker)`n## Stopped before the merge: it grew past the small-change rule`n`n" +
+            "The ops hub auto-approved this proposal as a small change, but the pull request ($($rec.repo) #$($rec.pr), $($rec.files) files, $($rec.lines) lines) $($rec.why). " +
+            "Nothing was merged and the PR stays open.`n`nIt now waits for $OwnerName. To build it anyway, approve it by hand: remove and re-add ``approved`` and remove ``loop:auto-stopped`` (the hub inbox's Approve does both); the next run continues the open PR. Otherwise close the PR and the issue.`n`n" +
+            "Run ``$RunId``; merge-pr.ps1 refused with MERGE-PR AUTO-SCOPE.`n"
+        $bp = Join-Path $script:LoopHome "work\auto-stopped-$RunId-$Issue.md"
+        [IO.File]::WriteAllText($bp, $body, (New-Object Text.UTF8Encoding $false))
+        Invoke-Gh -Arguments @('issue', 'comment', "$Issue", '-R', $script:HubRepo, '--body-file', $bp) -Quiet | Out-Null
+        $lbl = @(); try { $lbl = @((Get-GhJson @('api', "repos/$($script:HubRepo)/issues/$Issue")).labels | ForEach-Object { $_.name }) } catch { }
+        $args2 = @('issue', 'edit', "$Issue", '-R', $script:HubRepo, '--add-label', 'loop:auto-stopped')
+        foreach ($l in @('loop:auto', 'loop:in-progress', 'loop:failed')) { if ($lbl -contains $l) { $args2 += @('--remove-label', $l) } }
+        Invoke-Gh -Arguments $args2 -Quiet | Out-Null
+    } catch { Write-Log "build #${Issue}: could not relabel the auto-stopped issue: $_" 'ERROR'; [void]$problems.Add("#${Issue}: auto-stopped, but the labels could not be changed ($_)") }
+    return $rec
+}
+
+# Before a build: the checkpoint an earlier run left for #$Issue (gate-rules.ps1 Get-ResumePoint). Returns Skip (do not
+# build: a merge from that run is not known to be deployed or rolled back; the needs-Ve flag is set) and Lines (the
+# prompt's RESUME line). Never throws.
+function Get-BuildResume {
+    param([int]$Issue)
+    $none = [pscustomobject]@{ Skip = $false; Lines = @() }
+    try {
+        $cp = Read-CheckpointFile (Join-Path $script:LoopHome "state\checkpoints\$Issue.json")
+        if (-not $cp) { return $none }
+        $pp = $null; if ([int]$cp.pr -gt 0) { $pp = Get-CheckpointPr -Issue $Issue -Pr ([int]$cp.pr) -RepoName "$($cp.prRepo)" }
+        $rp = Get-ResumePoint -Checkpoint $cp -PrState $pp
+        if ($rp.Never) {
+            $unc = @()
+            foreach ($repo in $script:Repos) {
+                $cert = Get-DeployCertainty -SessionStart $rp.Since -MergeRec (Read-RepoState 'merge' $Issue $repo.name) -DeployRec (Read-RepoState 'deploy' $Issue $repo.name) -RollbackRec (Read-RepoState 'rollback' $Issue $repo.name)
+                Write-Log "Phase A: #$Issue checkpoint of run $($cp.runId) stopped at $($cp.current.step) [$($repo.name)]: deploy=$($cert.State) ($($cert.Reason))"
+                if (-not $cert.Certain) { $unc += "$($repo.name): $($cert.Reason)" }
+            }
+            if ($unc.Count -gt 0) {
+                Set-LoopNeedsVe -Issue $Issue -Reason "#${Issue}: run $($cp.runId) stopped at step $($cp.current.step): $($unc -join '; ')"
+                return [pscustomobject]@{ Skip = $true; Lines = @() }
+            }
+        }
+        if ($rp.Line) { Write-Log "Phase A: #$Issue $($rp.Line)" }
+        $ls = @(); if ($rp.Line) { $ls = @("- $($rp.Line)") }
+        return [pscustomobject]@{ Skip = $false; Lines = $ls }
+    } catch { Write-Log "Phase A: #$Issue resume check failed (a fresh build): $_" 'WARN'; return $none }
+}
+
+# One row per build in the run data (`issues`; the ops hub's work view prefers it to the transcript markers): the
+# runner's own outcome, always, plus the approval (ve | auto | via-spec) and what it cost.
+$script:IssueRows = New-Object System.Collections.ArrayList
+function Add-IssueRow {
+    param([int]$Issue, [string]$Outcome, $Session = $null, $Start = $null, [string]$Note = '')
+    $ap = 'label'; if ($approvalOf -and $approvalOf.ContainsKey($Issue)) { $ap = "$($approvalOf[$Issue])" }
+    $ak = Get-ApprovalKind $ap
+    $st = $Start; $cost = $null; $models = @(); $turns = 0; $end = Get-Date; $ec = ''
+    if ($Session) { $st = $Session.Start; $cost = $Session.Cost; $models = @($Session.Model); $turns = [int]$Session.Turns; $ec = "$($Session.EndClass)" }
+    $iso = { param($d) if ($d) { ([datetime]$d).ToString('o') } else { $null } }
+    [void]$script:IssueRows.Add([ordered]@{ Issue = $Issue; Outcome = $Outcome; Start = (& $iso $st); End = (& $iso $end); Cost = $cost; Models = @($models); Turns = $turns
+            EndClass = $ec; Approval = $ak.Kind; ApprovalText = $ak.Text; Note = $Note })
+}
+
 # $BudgetUsd > 0 is passed as --max-budget-usd (a size:small build: gate-rules.ps1 Get-BuildCaps); a stop there is
 # EndClass max-budget (retried once, like max-turns).
 function Invoke-Session {
     param([string]$Kind, [int]$Issue = 0, [string]$SessionModel, [int]$Turns, [int]$Minutes, [string]$PromptPath, [double]$BudgetUsd = 0)
     $name = $Kind; if ($Issue -gt 0) { $name = "$Kind-$Issue" }
     $s = [pscustomobject]@{ Kind = $Kind; Issue = $Issue; Model = $SessionModel; Path = (Join-Path $script:LoopHome "logs\run-$RunId.$name.jsonl"); Start = (Get-Date)
-        EndClass = 'session-ended'; Status = ''; Reason = ''; Ok = $false; Summary = ''; Turns = 0; Cost = $null; ExitCode = $null }
+        EndClass = 'session-ended'; Status = ''; Reason = ''; Ok = $false; Summary = ''; Turns = 0; Cost = $null; ExitCode = $null; StepNote = '' }
     $guardMode = 'PROPOSE'; if ($Kind -eq 'build') { $guardMode = 'BUILD' }
     [Environment]::SetEnvironmentVariable("$($script:EnvPrefix)_MODE", $guardMode, 'Process')   # the guard narrows each kind
     $settingsPath = Join-Path $script:LoopHome "state\claude-settings-$Kind.json"
@@ -632,9 +818,25 @@ function Invoke-Session {
     $errPath = Join-Path $script:LoopHome "logs\run-$RunId.$name.err.log"
     try {
         Write-Log "run-loop token: $(Get-TokenState)"
-        $run = Start-ReducedAndWait -File $ClaudeExe -ArgumentString $argString -WorkDir (Join-Path $script:LoopHome 'work') -StdIn $PromptPath -StdOut $s.Path -StdErr $errPath -TimeoutMinutes $Minutes
+        if ($Kind -eq 'build' -and $Issue -gt 0) {
+            # a build is watched: its checkpoint follows the scripts it runs, and a step over its limit (loop.config.json
+            # stepMinutes; gate-rules.ps1 Get-StepOverrun) stops it. The filename times have whole seconds.
+            $cpStart = $s.Start.AddMilliseconds(-$s.Start.Millisecond)
+            [void](Update-BuildCheckpoint -Issue $Issue -SessionStart $cpStart)
+            $stepMin = Get-StepMinutes (Get-Cfg 'stepMinutes' $null)
+            $watch = {
+                $st = Update-BuildCheckpoint -Issue $Issue -SessionStart $cpStart
+                $ov = Get-StepOverrun -Stage $st -Now (Get-Date) -StepMinutes $stepMin -Name $name
+                if ($ov) { $s.StepNote = "it was at step $($ov.Step) (as this loop's runner sees it) for over its $($ov.Minutes) min step limit"; return $ov.Line }
+                return ''
+            }   # no GetNewClosure: it would hide this script's functions; Start-ReducedAndWatch runs it in this scope chain
+            $run = Start-ReducedAndWatch -File $ClaudeExe -ArgumentString $argString -WorkDir (Join-Path $script:LoopHome 'work') -StdIn $PromptPath -StdOut $s.Path -StdErr $errPath -TimeoutMinutes $Minutes -OnPoll $watch
+        } else {
+            $run = Start-ReducedAndWait -File $ClaudeExe -ArgumentString $argString -WorkDir (Join-Path $script:LoopHome 'work') -StdIn $PromptPath -StdOut $s.Path -StdErr $errPath -TimeoutMinutes $Minutes
+        }
         $s.ExitCode = $run.ExitCode
         if ($run.TimedOut) { $s.EndClass = 'timeout'; Write-Log "session $name exceeded $Minutes minutes (process tree killed)" 'ERROR' }
+        elseif ($run.ContainsKey('Killed') -and $run.Killed) { $s.EndClass = 'step-timeout'; Write-Log "$($run.Killed)" 'ERROR' }
         else { Write-Log "session $name claude pid $($run.Pid) exit code $($run.ExitCode)" }
     } catch { Write-Log "session ${name}: $_" 'ERROR'; $s.Reason = "could not run: $_"; $s.EndClass = 'not-started' }
     # every session needs the PowerShell tool; claude drops it silently for some environment variables (DO_NOT_TRACK did:
@@ -859,7 +1061,7 @@ try {
     $simMinutes = 0         # dry run: minutes a build is assumed to take, for planning the next one
     $minutesLeft = { ($Deadline - (Get-Date)).TotalMinutes - $simMinutes }
 
-    $approvalOf = @{}      # issue -> 'label' | 'via-spec #<spec>', for the summary and run data
+    $approvalOf = @{}      # issue -> 'label' | 'auto' | 'via-spec #<spec>', for the summary and run data
     # ---- Phase A: one session per approved issue ------------------------------------------------
     # A block, dot-sourced (same scope): it runs again after Phase B when that session opened slices that are
     # auto-approved through their spec, so they are built in the same run (MaxBuilds and the time rules still
@@ -883,7 +1085,7 @@ try {
             $n = $dec.Issue
             $labels = Get-QueueLabels $q $n
             $approvalOf[$n] = Get-QueueApproval $q $n
-            if ($approvalOf[$n] -ne 'label') { Write-Log "Phase A: #$n approval: $($approvalOf[$n])" }
+            if ($approvalOf[$n] -ne 'label') { Write-Log "Phase A: #$n approval: $((Get-ApprovalKind $approvalOf[$n]).Text)" }
             $bm = Get-QueueBuildModel $q $n
             $sm = $bm.Model
             $caps = Get-BuildCaps -Labels $labels -Model $sm -Config $Cfg; $bTurns = [int]$caps.Turns; $bUsd = [double]$caps.BudgetUsd
@@ -898,9 +1100,20 @@ try {
                 Write-Log "Phase A: #$n refused before any session: $($pcx.Why)" 'WARN'
                 Set-PrecheckRefused -Issue $n -Why $pcx.Why -SessionModel $sm
                 $built += [pscustomobject]@{ Issue = $n; Outcome = 'skipped'; Precheck = $true }
-                if ($approvalOf[$n] -eq 'via-policy') { $script:ViaPolicyOutcomes[[int]$n] = 'skipped'; Save-ViaPolicyState }
+                Add-IssueRow -Issue $n -Outcome 'skipped' -Start (Get-Date) -Note 'refused by the pre-check, no session'
+                Write-Log "build #$n ended: outcome=skipped (refused by the pre-check, no session)"
                 [void]$runNotes.Add("#${n}: refused by the pre-check, no session: $($pcx.Why)")
                 continue
+            }
+            # an earlier run's checkpoint (contract A): resume an open PR, or stop when that run's merge is not known
+            # to be deployed or rolled back (needs-Ve, as for an uncertain deploy in this run)
+            $resume = Get-BuildResume -Issue $n
+            if ($resume.Skip) {
+                $built += [pscustomobject]@{ Issue = $n; Outcome = 'skipped'; Precheck = $true }
+                Add-IssueRow -Issue $n -Outcome 'skipped' -Start (Get-Date) -Note 'an earlier run stopped after its merge; deploy state uncertain'
+                Write-Log "build #$n ended: outcome=skipped (an earlier run stopped after its merge and the deploy state is uncertain; no session)" 'ERROR'
+                [void]$problems.Add("#${n}: an earlier run stopped after its merge. DEPLOY STATE UNCERTAIN, NEEDS $($OwnerName.ToUpperInvariant()): the run stopped here (no further build, no proposals)")
+                $stopRun = $true; break
             }
             # the ops hub's context pack (context-pack.ps1): one pointer line, advisory; none / stale / failed check = as before
             $cpFound = $null; $cpUse = [pscustomobject]@{ Lines = @(); Copy = '' }
@@ -910,7 +1123,7 @@ try {
             } catch { $cpFound = [pscustomobject]@{ Used = $false; Why = "pack skipped: $($_.Exception.Message)"; JobId = ''; BuiltAt = $null }; $cpUse = [pscustomobject]@{ Lines = @(); Copy = '' } }
             $script:ContextPackOf[[int]$n] = New-ContextPackRecord $cpFound $cpUse.Copy
             Write-Log "Phase A: #$n context pack: $(if ($cpUse.Copy) { "used $($cpFound.Why) -> $($cpUse.Copy)" } else { "none ($($cpFound.Why))" })"
-            $pp = New-SessionPrompt -Kind 'build' -Issue $n -SessionModel $sm -Turns $bTurns -SessionDeadline ((Get-Date).AddMinutes($minutes)) -Q $q -CloneLines $cloneLines -LiveHead $liveHead -ServerUsed $serverUsed -BuiltLine $builtLine -ExtraLines (@($pcx.Lines) + @($cpUse.Lines))
+            $pp = New-SessionPrompt -Kind 'build' -Issue $n -SessionModel $sm -Turns $bTurns -SessionDeadline ((Get-Date).AddMinutes($minutes)) -Q $q -CloneLines $cloneLines -LiveHead $liveHead -ServerUsed $serverUsed -BuiltLine $builtLine -ExtraLines (@($pcx.Lines) + @($cpUse.Lines) + @($resume.Lines))
             if ($DryRun) {
                 Write-Log "DRY RUN plan: build session #$n model=$sm ($($bm.Why); labels: $($labels -join ',')) maxTurns=$bTurns$(if ($bUsd -gt 0) { " maxBudgetUsd=$(Format-BudgetUsd $bUsd)" }) timeout=${minutes}m precheck=($($pcx.Why)) prompt=$pp ($((Get-Item -LiteralPath $pp).Length) bytes)"
                 $built += [pscustomobject]@{ Issue = $n; Outcome = 'deployed' }; $simMinutes += 75   # assume it deploys in ~75 min, to show the plan
@@ -920,9 +1133,14 @@ try {
             [void]$sessions.Add($s)
             if ($s.EndClass -eq 'not-started') {
                 # e.g. the reduced token could not be verified (fail closed): nothing else may run either
+                Add-IssueRow -Issue $n -Outcome 'failed' -Session $s -Note 'the session could not be started'
+                Write-Log "build #$n ended: outcome=failed (the session could not be started)" 'ERROR'
                 [void]$problems.Add("build #${n}: the session could not be started ($($s.Reason)); the run stopped"); $stopRun = $true; break
             }
-            $closed = @(Close-UnfinishedIssues -Issues @($n) -EndClass $s.EndClass -Since $s.Start -LimitMinutes $minutes -SessionModel $sm)
+            # merge-pr.ps1 stopped an auto-approved change that grew (MERGE-PR AUTO-SCOPE): relabel BEFORE the
+            # unfinished-issue path, which would otherwise mark it loop:failed
+            $autoStop = Invoke-AutoStopped -Issue $n -Since $s.Start
+            $closed = @(Close-UnfinishedIssues -Issues @($n) -EndClass $s.EndClass -Since $s.Start -LimitMinutes $minutes -SessionModel $sm -StepNote $s.StepNote)
             $lbl = @(); try { $lbl = @((Get-GhJson @('api', "repos/$($script:HubRepo)/issues/$n")).labels | ForEach-Object { $_.name }) } catch { Write-Log "cannot read #$n labels: $_" 'WARN' }
             # not $marker: PowerShell names are case-insensitive and this scope is the script's, so $marker here
             # overwrote $script:Marker (the loop's comment marker) and every later comment began with the outcome word
@@ -938,8 +1156,15 @@ try {
             }
             # a scope refusal that merged nothing is a skip (the next approved issue is built); anything merged is not
             $outcome = Get-BuildOutcome -Labels $lbl -MarkerOutcome $endOutcome -Merged $mergedHere
+            if ($autoStop -and -not $mergedHere) { $outcome = 'skipped' }
             $built += [pscustomobject]@{ Issue = $n; Outcome = $outcome }
-            Write-Log "build #$n ended: outcome=$outcome$(if ($closed.Count) { '; marked loop:failed by the runner' })$(if ($outcome -eq 'skipped' -and $lbl -contains 'loop:failed') { ' (refused on scope, nothing merged: Phase A goes on)' })"
+            $endNote = ''
+            if ($autoStop -and -not $mergedHere) { $endNote = " (auto-approved change stopped before the merge: $($autoStop.why); PR #$($autoStop.pr) left open, loop:auto-stopped)" }
+            elseif ($s.EndClass -eq 'step-timeout') { $endNote = " (killed: $($s.StepNote))" }
+            Write-Log "build #$n ended: outcome=$outcome$(if ($closed.Count) { '; marked loop:failed by the runner' })$(if ($outcome -eq 'skipped' -and $lbl -contains 'loop:failed') { ' (refused on scope, nothing merged: Phase A goes on)' })$endNote"
+            $cpEnd = Update-BuildCheckpoint -Issue $n -SessionStart ($s.Start.AddMilliseconds(-$s.Start.Millisecond)) -Ended @{ outcome = $outcome; by = 'runner'; step = '' }
+            if ($cpEnd) { Write-Log "checkpoint #${n}: ended $outcome at step $($cpEnd.Step)" }
+            Add-IssueRow -Issue $n -Outcome $outcome -Session $s -Note $endNote.Trim()
             if ($uncertain.Count -gt 0) {
                 [void]$problems.Add("#${n}: $($uncertain -join '; '). DEPLOY STATE UNCERTAIN, NEEDS $($OwnerName.ToUpperInvariant()): the run stopped here (no further build, no proposals)")
                 Write-Log "build #${n}: deploy state uncertain; stopping the run" 'ERROR'
@@ -989,7 +1214,7 @@ try {
     if ($mode -eq 'FULL' -and -not $stopRun -and -not $DryRun -and $proposeRan) {
         $q2 = Get-LoopQueue
         $tried = @($built | ForEach-Object { [int]$_.Issue })
-        $fresh = @(@($q2.buildable) | Where-Object { $null -ne $_ -and $tried -notcontains [int]$_ -and (Get-QueueApproval $q2 ([int]$_)) -ne 'label' })
+        $fresh = @(@($q2.buildable) | Where-Object { $null -ne $_ -and $tried -notcontains [int]$_ -and (Get-QueueApproval $q2 ([int]$_)) -like 'via-spec*' })
         if ($null -ne $q2 -and $fresh.Count -gt 0) {
             Write-Log "Phase A (after Phase B): auto-approved slice(s) now buildable: $(@($fresh | ForEach-Object { "#$_" }) -join ' ')"
             $queue = $q2; $cloneLines = @(Reset-Clones); if ($script:ServerEnabled) { try { $liveHead = Get-LiveHead } catch { } }
@@ -1014,7 +1239,7 @@ try {
         [void]$sum.Add("- $nm ($($s.Model), $($s.Turns) turns, $c, ended: $($s.EndClass)): LOOP-RESULT $($s.Status) $($s.Reason)".TrimEnd())
     }
     foreach ($b in $built) {
-        $ap = ''; if ($approvalOf.ContainsKey([int]$b.Issue) -and $approvalOf[[int]$b.Issue] -ne 'label') { $ap = " (approval: $($approvalOf[[int]$b.Issue]))" }
+        $ap = ''; if ($approvalOf.ContainsKey([int]$b.Issue) -and $approvalOf[[int]$b.Issue] -ne 'label') { $ap = " (approval: $((Get-ApprovalKind $approvalOf[[int]$b.Issue]).Text))" }
         [void]$sum.Add("- build #$($b.Issue): $($b.Outcome)$ap")
     }
     foreach ($r in $runNotes) { [void]$sum.Add("- $r") }
@@ -1039,7 +1264,9 @@ try {
     $rd = [ordered]@{ runId = $RunId; mode = $mode; status = $res.Status; claudeStarted = ($sessions.Count -gt 0); waitingOnOwner = $waitLine; waitingOnSlice = @(Get-SliceWaitRunData $finalQueue)
         sessions = @($sessions | ForEach-Object { [ordered]@{ kind = $_.Kind; issue = $_.Issue; model = $_.Model; endClass = $_.EndClass; status = $_.Status; turns = $_.Turns; cost = $_.Cost } })
         totals = [ordered]@{ Turns = $tt; Cost = $tc }
-        contextPacks = @($script:ContextPackOf.Keys | Sort-Object | ForEach-Object { $row = [ordered]@{ issue = [int]$_ }; $v = $script:ContextPackOf[$_]; if ($v) { foreach ($k in @($v.Keys)) { $row[$k] = $v[$k] } }; $row }) }
+        issues = @($script:IssueRows)
+        approvals = $(if ($approvalOf.Count -gt 0) { $ao = [ordered]@{}; foreach ($k in @($approvalOf.Keys | Sort-Object)) { $ao["$k"] = (Get-ApprovalKind $approvalOf[$k]).Text }; $ao } else { $null })
+        contextPacks =@($script:ContextPackOf.Keys | Sort-Object | ForEach-Object { $row = [ordered]@{ issue = [int]$_ }; $v = $script:ContextPackOf[$_]; if ($v) { foreach ($k in @($v.Keys)) { $row[$k] = $v[$k] } }; $row }) }
     if ($script:NeedsVeSetThisRun) { $rd.needsVe = [ordered]@{ set = $true; reason = $script:NeedsVeSetThisRun; path = $NeedsVePath; clear = $NeedsVeClear } }
     [IO.File]::WriteAllText((Join-Path $script:LoopHome "logs\run-$RunId.rundata.json"), ($rd | ConvertTo-Json -Depth 5), $utf8)
     Write-Log $res.Line
@@ -1048,6 +1275,20 @@ try {
 } catch {
     Write-Log "run failed: $_" 'ERROR'
     $exitCode = 1
+    # every run ends with a result (contract C): an error before the summary still leaves a FAILED result line and
+    # run data (with the builds it got to), so the ops hub never has to guess from a log without an end marker
+    try {
+        $rdPath = Join-Path $script:LoopHome "logs\run-$RunId.rundata.json"
+        if (-not $DryRun -and -not (Test-Path -LiteralPath $rdPath)) {
+            $why = ConvertTo-SafeLine "$_" 300
+            $gs = @(Get-Variable -Name sessions -ValueOnly -ErrorAction SilentlyContinue | ForEach-Object { $_ } | Where-Object { $_ })
+            $rd = [ordered]@{ runId = $RunId; mode = "$(Get-Variable -Name mode -ValueOnly -ErrorAction SilentlyContinue)"; status = 'FAILED'; error = $why; claudeStarted = ($gs.Count -gt 0)
+                sessions = @($gs | ForEach-Object { [ordered]@{ kind = $_.Kind; issue = $_.Issue; model = $_.Model; endClass = $_.EndClass; status = $_.Status; turns = $_.Turns; cost = $_.Cost } })
+                issues = @($script:IssueRows) }
+            [IO.File]::WriteAllText($rdPath, ($rd | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+            Write-Log "LOOP-RESULT: FAILED run error: $why"
+        }
+    } catch { Write-Log "failsafe run data not written: $_" 'WARN' }
 } finally {
     # spec checklists: every run (also NOTHING-TO-DO), so a slice deployed or closed by hand is ticked off
     try {
