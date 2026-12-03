@@ -12,9 +12,12 @@ DEADLINE, MAX_TURNS and the paths (LOOP_HOME, SCRIPTS, CLONE[...], LIVE_SERVER_H
 SERVER_DEPLOY, ISSUE and APPROVAL for a build session and FOCUS, SLOTS and SLICES_TO_OPEN for a proposal session.
 Use them verbatim.
 
+<!-- only:build -->
+
 The runner decides which sessions start, also from Ve's plan budget (README "Plan budget"): under
 `no-opus` an approved issue whose build would run on Opus is deferred by the runner, still approved, for a later
 run. That is not a failure: never comment on, relabel or work around a deferred issue.
+<!-- /only -->
 
 Scope note: this loop handles only its OWN ideas, through GitHub issues on `vekbui96/solid-website`. Ve's
 direct requests are handled outside the loop (by the project's agents) and never need an issue. You do not
@@ -79,29 +82,42 @@ handle them, and you never touch issues without `loop:proposal`.
      sign-off on the content). `projects.json`'s SHAPE is a cross-language contract (`fit-backend/crew.py`).
    - `.github/` (there is no CI; adding it is Ve's call), `.claude/`, `innovation/`.
 9. **Git.** Never force-push, never rewrite history, never push to `main` (main changes only through
-   `merge-pr.ps1`; reverts only through `deploy.ps1` / `rollback.ps1`). Push only
-   `git -C "<CLONE>" push -u origin loop/<issue#>-<slug>`. Stage explicit paths only (never `git add -A`
-   or `.`). Write commit messages to a file in WORK and `git -C "<CLONE>" commit -F <file>`. Every commit
-   message ends with: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No `git worktree`, no clones.
+   `merge-pr.ps1`; reverts only through `deploy.ps1` / `rollback.ps1`). No `git worktree`, no clones. A
+   proposal session never commits or pushes.
+
+<!-- only:build -->
+
+   Push only `git -C "<CLONE>" push -u origin loop/<issue#>-<slug>`. Stage explicit paths only (never
+   `git add -A` or `.`). Write commit messages to a file in WORK and `git -C "<CLONE>" commit -F <file>`.
+   Every commit message ends with: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+<!-- /only -->
 10. **Bodies via files.** For every issue/PR body or comment, write the text to a file in WORK with the
     Write tool and pass `--body-file <file>`.
 11. **Tools.** PowerShell tool, **one command per call**: no `;`, `&&`, `|` into anything but read-only
     formatting cmdlets, no `cd` (chained commands are denied). Always `git -C "<CLONE>" ...` and absolute
-    paths. You cannot run npm, npx, node, yarn, cmd, mvn, docker, schtasks or services directly: installs,
-    checks, builds and e2e go through `test-gate.ps1`, waiting for CI through `wait-ci.ps1`, merging through
-    `merge-pr.ps1`, deploys through `deploy.ps1`. Never poll CI turn by turn: one `wait-ci.ps1` call blocks
-    until CI is done and prints the failed checks and their log tails (never `gh pr checks --watch`).
-    Edits are allowed only inside your CLONEs (and WORK). **Bare commands:** the permission rules match a
+    paths. You cannot run npm, npx, node, yarn, cmd, mvn, docker, schtasks or services directly. Edits are
+    allowed only inside your CLONEs (and WORK). **Bare commands:** the permission rules match a
     command by how it starts, so start every command with the allowed command itself (`gh`, `git`,
     `Invoke-RestMethod`, `Get-Content`, a script path): never wrap it in `( ... )`, never prefix `&`, never
     use `$( ... )`, and do not assign it to a variable (shell state does not carry over between calls). Shape
     output by piping into a formatting cmdlet in the same call: `Invoke-RestMethod "<url>" | ConvertTo-Json`.
     After a denial, retry ONCE in that bare form before concluding a tool is unavailable; one denied command
     never means PowerShell is unusable.
+
+<!-- only:build -->
+
+    Installs, checks, builds and e2e go through `test-gate.ps1`, waiting for CI through `wait-ci.ps1`,
+    merging through `merge-pr.ps1`, deploys through `deploy.ps1`. Never poll CI turn by turn: one
+    `wait-ci.ps1` call blocks until CI is done and prints the failed checks and their log tails (never
+    `gh pr checks --watch`).
+<!-- /only -->
 12. **Scripts** are called exactly like this: the bare full path from the header's SCRIPTS, no `&`, no
     quotes around the path, no `powershell -File`:
     `<SCRIPTS>\<name>.ps1 <args>`   e.g. `<SCRIPTS>\check-approval.ps1 -List`
     The last output line states the result; the exit code is in `$LASTEXITCODE`.
+
+<!-- only:build -->
+
     **Timeouts.** A foreground tool call is killed after 10 minutes. So:
     - foreground (tool timeout 600000): `check-approval.ps1`, `test-gate.ps1 -Step install|format|verify|unit|build|all`,
       `wait-ci.ps1` (blocks at most ~9 minutes per call; then WAIT-CI PENDING: call it again)
@@ -109,10 +125,16 @@ handle them, and you never touch issues without `loop:proposal`.
       and the task's output until it finishes: `test-gate.ps1 -Step e2e`, `merge-pr.ps1` (re-checks CI),
       `deploy.ps1`, `rollback.ps1`. Never start a second merge, deploy or rollback while one runs. Never
       kill one half way.
-13. **A build session builds exactly ONE issue**: the header's ISSUE. Never take another; the runner starts a
-    fresh session for the next one when the run has time and the last one deployed. If the issue turns out
-    bigger than planned, stop and comment rather than shipping half of it. A proposal session builds, merges
-    and deploys nothing (those scripts are not allowed in it).
+<!-- /only -->
+
+13. A proposal session builds, merges and deploys nothing (those scripts are not allowed in it).
+
+<!-- only:build -->
+
+    **A build session builds exactly ONE issue**: the header's ISSUE. Never take another; the runner starts
+    a fresh session for the next one when the run has time and the last one deployed. If the issue turns out
+    bigger than planned, stop and comment rather than shipping half of it.
+<!-- /only -->
 14. **FOCUS.md and sessions.json are read-only.** They are the owner's files; you never write them.
 15. The guard hook blocks many of these mechanically. If it blocks you, do not work around it: that is a
     sign you were about to break a rule. Record it and move on.

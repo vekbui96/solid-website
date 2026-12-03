@@ -512,8 +512,21 @@ function Select-SliceWaitNotices {
 # ==================================================================================================
 
 # The intro (everything before the first "## <n>." heading) plus the listed numbered sections, in order.
+# Blocks between a line `<!-- only:<kind>[,<kind>] -->` and a line `<!-- /only -->` are kept (markers removed)
+# when -Kind is empty or listed, and left out otherwise: a proposal session does not get the build mechanics it
+# has no permission to use anyway. Rules for every kind are never inside such a block (test-queue-rules.ps1
+# "safety rules reach every session" checks it).
 function Get-LoopMdSections {
-    param([string]$Text, [int[]]$Sections)
+    param([string]$Text, [int[]]$Sections, [string]$Kind = '')
+    $Text = "$Text" -replace "`r`n", "`n"   # the checkout may have CRLF (autocrlf); the prompt is written with LF
+    $Text = [regex]::Replace("$Text", '(?ms)^[ \t]*<!-- only:([a-z,\- ]+) -->[ \t]*\r?\n(.*?)^[ \t]*<!-- /only -->[ \t]*(\r?\n|\z)', {
+            param($m)
+            $kinds = @($m.Groups[1].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            if (-not $Kind -or $kinds -contains $Kind) { return $m.Groups[2].Value }
+            return ''
+        })
+    # blank lines around the markers; drop the runs they leave behind
+    $Text = [regex]::Replace($Text, '\n[ \t]*\n([ \t]*\n)+', "`n`n")
     $ms = @([regex]::Matches("$Text", '(?m)^## (\d+)\.'))
     if ($ms.Count -eq 0) { return "$Text" }
     $sb = New-Object Text.StringBuilder
@@ -523,6 +536,18 @@ function Get-LoopMdSections {
         if ($Sections -contains [int]$ms[$i].Groups[1].Value) { [void]$sb.Append($Text.Substring($ms[$i].Index, $end - $ms[$i].Index)) }
     }
     return $sb.ToString()
+}
+
+# The ONE map of which LOOP.md sections each session kind gets (run-loop.ps1 New-SessionPrompt and the tests both
+# read it). Section 0 (hard rules) is in every kind. Section 7 (design skills) is added per run.
+$script:PromptSections = [ordered]@{
+    build   = @(0, 2, 3, 6)      # 1 (labels) and 4 (gates summary) left out: section 3 has every command a build needs
+    propose = @(0, 1, 2, 5, 6)
+}
+function Get-PromptSections {
+    param([string]$Kind)
+    if (-not $script:PromptSections.Contains($Kind)) { throw "no LOOP.md section list for session kind '$Kind'" }
+    return @($script:PromptSections[$Kind])
 }
 
 # Defaults for innovation\sessions.json (the owner's file: models, turn caps, per-session time limits; kept

@@ -728,9 +728,51 @@ Check ($b1 -match 'Feasibility first' -and $b1 -match 'AFTER the feasibility ste
 $pp2 = Get-LoopMdSections -Text $md2 -Sections @(0, 1, 2, 5, 6)
 Check ($pp2 -match 'check it is feasible' -and $pp2 -match 'Not already on main' -and $pp2 -match 'Not a duplicate' -and $pp2 -match 'Bundle small polish') 'proposal sessions check feasibility and bundle small polish'
 $rlC = [IO.File]::ReadAllText("$PSScriptRoot\run-loop.ps1")
-Check ($rlC -match "\`$sections = @\(0, 2, 3, 6\)") 'build prompts leave out sections 1 and 4'
+Check ((@(Get-PromptSections 'build') -join ',') -eq '0,2,3,6') 'build prompts leave out sections 1 and 4'
 Check ($rlC -match 'Get-BuildPrecheck -Issue \$n' -and $rlC -match 'Set-PrecheckRefused' -and $rlC -match '-Turns \$bTurns' -and $rlC -match '-BudgetUsd \$bUsd' -and $rlC -match "'--max-budget-usd'" -and $rlC -match "error_max_budget_usd") 'run-loop pre-checks every build and passes the build caps (turns and USD) to claude'
 Check ($rlC -match '-Done @\(\$built \| Where-Object \{ -not \$_\.Precheck \}\)') 'a pre-check refusal does not count against MaxBuilds'
+
+# ---- safety rules reach every session that needs them (one map: gate-rules.ps1 $PromptSections) ---------------
+# Generic: every numbered rule of section 0 outside an only-block reaches EVERY session kind; every only-block in
+# the intro and section 0 reaches exactly the kinds it names. Prompts are built as run-loop.ps1 builds them.
+$norm = { param([string]$S) ([regex]::Replace("$S", '\s+', ' ')).Trim() }
+$mdN = $md2 -replace "`r`n", "`n"
+$head = $mdN.Substring(0, [regex]::Match($mdN, '(?m)^## 1\.').Index)
+$s0 = $mdN.IndexOf('## 0.')
+$ruleAnchors = @(); $blockAnchors = @(); $inBlock = $null; $blockFirst = $false; $pos = 0
+foreach ($ln in ($head -split "`n")) {
+    $at = $pos; $pos += $ln.Length + 1
+    $mo = [regex]::Match($ln, '^\s*<!-- only:([a-z,\- ]+) -->\s*$')
+    if ($mo.Success) { $inBlock = @($mo.Groups[1].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }); $blockFirst = $true; continue }
+    if ($ln -match '^\s*<!-- /only -->\s*$') { $inBlock = $null; continue }
+    if ($null -ne $inBlock) {
+        if ($blockFirst -and $ln.Trim()) { $t = & $norm $ln; $blockAnchors += [pscustomobject]@{ Text = $t.Substring(0, [Math]::Min(50, $t.Length)); Kinds = $inBlock }; $blockFirst = $false }
+        continue
+    }
+    $mr = [regex]::Match($ln, '^\s*\d+\.\s+(\S.*)$')
+    if ($mr.Success -and $at -gt $s0) { $t = & $norm $mr.Groups[1].Value; $ruleAnchors += $t.Substring(0, [Math]::Min(50, $t.Length)) }
+}
+Check ($ruleAnchors.Count -ge 14) "section 0 rules found for the reach test ($($ruleAnchors.Count))"
+Check ($blockAnchors.Count -ge 5) "build-only blocks found for the reach test ($($blockAnchors.Count))"
+$badKinds = @([regex]::Matches($mdN, '<!-- only:([a-z,\- ]+) -->') | ForEach-Object { $_.Groups[1].Value -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $script:PromptSections.Contains($_) })
+Check ($badKinds.Count -eq 0) "every only-block names a real session kind (a typo would silently drop its rules): bad=$($badKinds -join ',')"
+foreach ($pk in $script:PromptSections.Keys) {
+    $secs = Get-PromptSections $pk
+    Check ($secs -contains 0) "$pk gets section 0 (hard rules)"
+    $txt = & $norm (Get-LoopMdSections -Text $md2 -Sections $secs -Kind $pk)
+    $miss = @($ruleAnchors | Where-Object { -not $txt.Contains($_) })
+    Check ($miss.Count -eq 0) "$pk prompt carries every hard rule (missing: $($miss -join ' | '))"
+    Check ($txt -notmatch '<!--\s*/?only') "$pk prompt has no only-markers left"
+    foreach ($b in $blockAnchors) {
+        $has = $txt.Contains($b.Text)
+        if ($b.Kinds -contains $pk) { Check $has "$pk prompt carries its only-block '$($b.Text)'" }
+        else { Check (-not $has) "$pk prompt leaves out the only-block '$($b.Text)' (not its kind)" }
+    }
+}
+$pcK = Get-LoopMdSections -Text $md2 -Sections (Get-PromptSections 'propose') -Kind 'propose'
+$pfK = Get-LoopMdSections -Text $md2 -Sections (Get-PromptSections 'propose')
+Check ($pcK.Length -lt $pfK.Length -and $pcK -notmatch "(\n[ \t]*){3,}") "compact proposal prompt is smaller ($($pcK.Length) < $($pfK.Length) chars), no blank-line runs"
+Check ($rlC -match "Get-PromptSections 'build'" -and $rlC -match "Get-PromptSections 'propose'" -and $rlC -notmatch '\$sections = @\(') 'run-loop.ps1 takes its section lists from the one map'
 
 if ($script:fail -gt 0) { Write-Host "TEST-QUEUE-RULES FAIL ($script:fail failed, $script:pass passed)"; exit 1 }
 Write-Host "TEST-QUEUE-RULES PASS ($script:pass checks)"
