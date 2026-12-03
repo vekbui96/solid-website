@@ -83,7 +83,8 @@ const SECRET = [
   [/(^|[\\/\s"'=:])\.env(?!\.example)(\.[\w-]+)?($|[\s"'\\/;|),])/i, ".env files"],
   [/\$env:[\w]*(key|token|secret|password|pass|origins|credential)\b/i, "secret environment variables"],
   [/\b(Get-ChildItem|gci|dir|ls|Get-Item|gi)\s+env:/i, "environment dumps"],
-  [/\benv:\\?\s*$|\[(System\.)?Environment\]::GetEnvironmentVariable|\b(printenv|set)\s*$/i, "environment dumps"],
+  // printenv / set only as a whole command: `\bset\s*$` also matched a branch name ending in -set (cardlens #344)
+  [/\benv:\\?\s*$|\[(System\.)?Environment\]::GetEnvironmentVariable|(^|[;|&\n])\s*(printenv|set)\s*$/i, "environment dumps"],
   [/gh(\.exe)?["']?\s+auth\b/i, "gh auth"],
   [/hosts\.yml|github cli[\\/]/i, "gh's token store"],
   [/\.credentials|git\s+credential|cmdkey|Get-StoredCredential|vault/i, "credential stores"],

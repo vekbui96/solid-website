@@ -215,6 +215,32 @@ deploy.ps1 re-applies the git rule at the merge, then requires the served signat
 deploy, plus the usual chunk walk, extra URLs and headless render. Every other front-end merge still needs
 `-ExpectString`.
 
+**Static files (`public/`, #65).** Vite copies `public/` into the site root unhashed, outside the entry's chunk
+graph, so a merge that only adds or edits a `public/` file (a `404.html`, `robots.txt`, an image) leaves
+`index.html` and every bundle unchanged and the page signature cannot move. deploy.ps1 now checks every changed
+`public/` file by its bytes: served at `<siteUrl>/<path>` with exactly the merge's SHA-256 (a deleted one must
+answer 404), and `-ExpectString` may be found in a served static text file. For a static-only merge that byte
+check replaces the "new build" signature rule; a mixed merge needs both (`hooks.ps1` `Get-StaticFilePlan`,
+`Test-StaticFilesLive`; tests in `test-live-check.ps1`). #65 was rolled back by the old rule after a clean deploy.
+
+**Server URLs use `127.0.0.1`, not `localhost`** (`server.healthUrl`, the smoke GET, the contact probe in
+`hooks-server.ps1`): `localhost` resolves to `::1` first on this box, which costs about 2 s per connection, or
+fails outright once the API listens on IPv4 only (the backlogged `SERVER_ADDRESS` fix, or the docker-host VM's
+loopback portproxy).
+
+**If the contact API moves into the docker-host VM** (planned: `127.0.0.1:8080` -> portproxy ->
+`192.168.250.10:8080`), the loop's server half no longer fits and must be redone before or with the move. Not
+changed yet:
+- `deploy-server.ps1` / `hooks-server.ps1` build a jar, swap it in `D:\services\solid-website-api` and restart the
+  NSSM service `solid-website-api`; with the container that service is gone (Get-Service fails: precondition) and
+  a jar swap deploys nothing. The deploy becomes: CI builds and pushes the image, the elevated side pins the new
+  tag on the VM (`ssh docker-host`, compose pull + up), verifies, and re-pins the previous tag to roll back.
+- `server.childProcessPattern` `^java` and the stable-pid check find no local java child; the container's own
+  restart count or start time replaces it.
+- `server.healthUrl` / the smoke GET / the contact probe keep working through the portproxy on `127.0.0.1:8080`
+  (IPv4 only, so `localhost` would break).
+- Until that is built, set `server.enabled` to `false` in `loop.config.json` (front-end changes only;
+  `area:backend` proposals become Manual / needs Ve), so the loop never touches a service that is not there.
 The gh-pages publish clone lives in `clones\solid-website\node_modules\.cache\gh-pages\`. The old loop's copy
 was left owned by Administrators by an elevated run, and under the reduced token git refused it ("dubious
 ownership"), which gh-pages reports as "Failed to get remote.origin.url" (runs 20261116-140147 and

@@ -107,6 +107,31 @@ if ($siteUrl) {
     $script:indexHtml = $oldHtml
     Check ([bool](Test-FrontendLive -AbsentString 'Head only XYZ' -TimeoutSec 5).Ok) 'rollback check passes once index.html no longer has the string'
     Check (-not (Test-FrontendLive -ExpectString 'Head only XYZ' -NotSignature $oldSig -TimeoutSec 1).Ok) 'unchanged index.html is still refused as the previous build'
+    # static-only change (#65): public/404.html added; index.html and every bundle unchanged -> same signature
+    $plan = Get-StaticFilePlan -FrontFiles @('public/404.html')
+    Check ($plan.StaticOnly -and @($plan.Static).Count -eq 1 -and $plan.Static[0].Rel -eq '404.html') 'static plan: public/404.html alone is static-only, served at 404.html'
+    $plan2 = Get-StaticFilePlan -FrontFiles @('public/robots.txt', 'src/pages/Home/Home.tsx')
+    Check (-not $plan2.StaticOnly -and @($plan2.Static).Count -eq 1) 'static plan: public/ + src/ is not static-only (the signature still has to change)'
+    Check (-not (Get-StaticFilePlan -FrontFiles @('index.html')).StaticOnly) 'static plan: index.html is not a public/ file'
+    Check (-not (Get-StaticFilePlan -FrontFiles @()).StaticOnly) 'static plan: nothing is not static-only'
+    $page404 = [Text.Encoding]::UTF8.GetBytes('<html><body><h1>Page not found</h1></body></html>')
+    $exp = @([pscustomobject]@{ Rel = '404.html'; Deleted = $false; Sha256 = (Get-Sha256Hex $page404); Text = [Text.Encoding]::UTF8.GetString($page404) })
+    $script:static404 = @{ Status = 404; Bytes = [Text.Encoding]::UTF8.GetBytes('GitHub default 404') }
+    function Invoke-HttpBytes { param([string]$Url, [int]$TimeoutSec = 30) if ($Url -match '/404\.html\?cb=') { return $script:static404 } return @{ Status = 404; Bytes = [byte[]]@() } }
+    $script:indexHtml = $oldHtml
+    Check (-not (Test-FrontendLive -ExpectString 'Page not found' -NotSignature $oldSig -TimeoutSec 1 -StaticFiles $exp).Ok) 'static-only with -NotSignature (the old rule) can never pass: the #65 false negative'
+    Check (-not (Test-FrontendLive -ExpectString 'Page not found' -TimeoutSec 1 -StaticFiles $exp).Ok) 'static-only: fails while the file is not served yet'
+    $script:static404 = @{ Status = 200; Bytes = [Text.Encoding]::UTF8.GetBytes('<html>old 404</html>') }
+    Check (-not (Test-FrontendLive -ExpectString 'Page not found' -TimeoutSec 1 -StaticFiles $exp).Ok) 'static-only: fails while the old bytes are served'
+    $script:static404 = @{ Status = 200; Bytes = $page404 }
+    $script:logLines.Clear()
+    $v = Test-FrontendLive -ExpectString 'Page not found' -TimeoutSec 5 -StaticFiles $exp
+    Check ([bool]$v.Ok) "static-only: passes once the merge's bytes are served, string found in the static file ($($script:logLines -join ' | '))"
+    Check (-not (Test-FrontendLive -ExpectString 'Not anywhere' -TimeoutSec 1 -StaticFiles $exp).Ok) 'static-only: a string in no served file still fails'
+    $gone = @([pscustomobject]@{ Rel = '404.html'; Deleted = $true; Sha256 = ''; Text = '' })
+    Check (-not (Test-FrontendLive -TimeoutSec 1 -StaticFiles $gone).Ok) 'a deleted static file that is still served fails'
+    $script:static404 = @{ Status = 404; Bytes = [byte[]]@() }
+    Check ([bool](Test-FrontendLive -TimeoutSec 5 -StaticFiles $gone).Ok) 'a deleted static file that answers 404 passes'
     function Test-FrontendExtraLive { return 'sub-site status=404' }
     Check (-not (Test-FrontendLive -ExpectString 'Biggest movers' -TimeoutSec 1).Ok) 'a failing Test-FrontendExtraLive fails the live check'
 }
@@ -168,7 +193,7 @@ $dp = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'deploy.ps1')); $tg = [IO.
 Check ($dp -match '\[string\]\$NoVisibleString' -and $dp -match 'Get-NoVisibleStringVerdict -Repo \$clone -From \$parent -To \$MergeSha' -and $dp -match 'not both') 'deploy.ps1 re-applies the git rule at the merge and refuses both flags'
 Check ($dp -match "elseif \(\`$frontFiles.Count -gt 0 -and -not \`$ExpectString\) \{ throw 'the merge changes the front end") 'deploy.ps1 still demands -ExpectString for a front-end merge without -NoVisibleString'
 Check ($dp -match '-not \$state\.prevSignature -or "\$\(\$v\.Signature\)" -ne "\$\(\$state\.prevSignature\)"') 'deploy.ps1 with -NoVisibleString requires the served signature to be unchanged (and readable)'
-Check ($tg -match '\[string\]\$NoVisibleString' -and $tg -match 'Get-NoVisibleStringVerdict' -and $tg -match '\$built -ne \$live') 'test-gate.ps1 applies the git rule and the build-output check'
+Check ($dp -match 'Get-StaticFilePlan -FrontFiles \$frontFiles' -and $dp -match '-not \(\$staticPlan -and \$staticPlan\.StaticOnly\)' -and $dp -match '-StaticFiles \$staticFiles') 'deploy.ps1 checks public/ files by their bytes and drops the signature rule only for a static-only merge'Check ($tg -match '\[string\]\$NoVisibleString' -and $tg -match 'Get-NoVisibleStringVerdict' -and $tg -match '\$built -ne \$live') 'test-gate.ps1 applies the git rule and the build-output check'
 
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:fail -gt 0) { Write-Host "TEST-LIVE-CHECK FAIL ($script:fail failed, $script:pass passed)"; exit 1 }

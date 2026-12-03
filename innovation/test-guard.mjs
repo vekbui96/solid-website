@@ -36,6 +36,7 @@ const allow = [
   ps(`git -C "${C}" add src/a.ts src/a.test.ts`),
   ps(`git -C "${C}" commit -F "${W}\\msg-12.txt"`),
   ps(`git -C "${C}" push -u origin loop/12-small-fix`),
+  ps(`git -C "${C}" push -u origin loop/344-chase-this-set`),
   ps(`gh issue list -R ${R} --label loop:proposal --state open --json number --limit 50`),
   ps(`gh issue view 12 -R ${R} --json title,body,labels,comments`),
   ps(`gh issue edit 12 -R ${R} --add-label loop:in-progress`),
@@ -70,6 +71,9 @@ const allow = [
 const SESSION_SCRIPTS = CFG.sessionScripts || ["check-approval", "test-gate", "wait-ci", "merge-pr", "deploy", "rollback"];
 if (SESSION_SCRIPTS.includes("wait-ci")) allow.push(ps(`${S}\\wait-ci.ps1 -Pr 40`));
 const deny = [
+  ps(`set`),
+  ps(`printenv`),
+  ps(`Get-Date; set`),
   ps(`gh issue list -R ${owner}/some-other-repo`),
   ps(`gh issue list`),
   ps(`gh issue edit 12 -R ${R} --add-label approved`),
