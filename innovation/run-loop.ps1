@@ -94,6 +94,9 @@ param(
 )
 . "$PSScriptRoot\lib.ps1"
 . "$PSScriptRoot\gate-rules.ps1"  # slots, specs, retry rule, precheck, session planning (pure functions)
+. "$PSScriptRoot\context-pack.ps1"  # the ops hub's context pack for a build (advisory; none = build as before)
+$script:ContextPacksDir = 'D:\hub\state\packs'
+$script:ContextPackOf = @{}   # build issue -> was a hub pack used (run data: compare turns and cost with and without)
 # $PSScriptRoot is empty in param() defaults under `powershell -File` on PS 5.1: resolve defaults here.
 if (-not $ClaudeExe) { $ClaudeExe = "$(Get-Cfg 'tools.claude' (Join-Path $script:ProfileDir '.local\bin\claude.exe'))" }
 $ScriptsDir = (Resolve-Path $script:KitDir).Path
@@ -850,7 +853,15 @@ try {
                 [void]$runNotes.Add("#${n}: refused by the pre-check, no session: $($pcx.Why)")
                 continue
             }
-            $pp = New-SessionPrompt -Kind 'build' -Issue $n -SessionModel $sm -Turns $bTurns -SessionDeadline ((Get-Date).AddMinutes($minutes)) -Q $q -CloneLines $cloneLines -LiveHead $liveHead -ServerUsed $serverUsed -BuiltLine $builtLine -ExtraLines @($pcx.Lines)
+            # the ops hub's context pack (context-pack.ps1): one pointer line, advisory; none / stale / failed check = as before
+            $cpFound = $null; $cpUse = [pscustomobject]@{ Lines = @(); Copy = '' }
+            try {
+                $cpFound = Find-ContextPack -PacksDir $script:ContextPacksDir -Repo $script:HubRepo -Issue $n
+                $cpUse = Use-ContextPack -Found $cpFound -LogsDir (Join-Path $script:LoopHome 'logs') -RunId $RunId -Issue $n
+            } catch { $cpFound = [pscustomobject]@{ Used = $false; Why = "pack skipped: $($_.Exception.Message)"; JobId = ''; BuiltAt = $null }; $cpUse = [pscustomobject]@{ Lines = @(); Copy = '' } }
+            $script:ContextPackOf[[int]$n] = New-ContextPackRecord $cpFound $cpUse.Copy
+            Write-Log "Phase A: #$n context pack: $(if ($cpUse.Copy) { "used $($cpFound.Why) -> $($cpUse.Copy)" } else { "none ($($cpFound.Why))" })"
+            $pp = New-SessionPrompt -Kind 'build' -Issue $n -SessionModel $sm -Turns $bTurns -SessionDeadline ((Get-Date).AddMinutes($minutes)) -Q $q -CloneLines $cloneLines -LiveHead $liveHead -ServerUsed $serverUsed -BuiltLine $builtLine -ExtraLines (@($pcx.Lines) + @($cpUse.Lines))
             if ($DryRun) {
                 Write-Log "DRY RUN plan: build session #$n model=$sm ($($bm.Why); labels: $($labels -join ',')) maxTurns=$bTurns$(if ($bUsd -gt 0) { " maxBudgetUsd=$(Format-BudgetUsd $bUsd)" }) timeout=${minutes}m precheck=($($pcx.Why)) prompt=$pp ($((Get-Item -LiteralPath $pp).Length) bytes)"
                 $built += [pscustomobject]@{ Issue = $n; Outcome = 'deployed' }; $simMinutes += 75   # assume it deploys in ~75 min, to show the plan
@@ -976,7 +987,8 @@ try {
     Write-Log ("run total: sessions={0} turns={1} usd={2}" -f $sessions.Count, $tt, $tc.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture))
     $rd = [ordered]@{ runId = $RunId; mode = $mode; status = $res.Status; claudeStarted = ($sessions.Count -gt 0); waitingOnOwner = $waitLine; waitingOnSlice = @(Get-SliceWaitRunData $finalQueue)
         sessions = @($sessions | ForEach-Object { [ordered]@{ kind = $_.Kind; issue = $_.Issue; model = $_.Model; endClass = $_.EndClass; status = $_.Status; turns = $_.Turns; cost = $_.Cost } })
-        totals = [ordered]@{ Turns = $tt; Cost = $tc } }
+        totals = [ordered]@{ Turns = $tt; Cost = $tc }
+        contextPacks = @($script:ContextPackOf.Keys | Sort-Object | ForEach-Object { $row = [ordered]@{ issue = [int]$_ }; $v = $script:ContextPackOf[$_]; if ($v) { foreach ($k in @($v.Keys)) { $row[$k] = $v[$k] } }; $row }) }
     if ($script:NeedsVeSetThisRun) { $rd.needsVe = [ordered]@{ set = $true; reason = $script:NeedsVeSetThisRun; path = $NeedsVePath; clear = $NeedsVeClear } }
     [IO.File]::WriteAllText((Join-Path $script:LoopHome "logs\run-$RunId.rundata.json"), ($rd | ConvertTo-Json -Depth 5), $utf8)
     Write-Log $res.Line

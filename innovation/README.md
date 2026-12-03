@@ -282,6 +282,20 @@ Until you run `install-task.ps1` once from an elevated PowerShell, API deploys a
 (SERVER_DEPLOY=unavailable: such issues wait, still approved); front-end builds work without it.
 Screenshots are published to the `loop-screenshots` branch of this repo (images only; nothing serves it).
 
+## Context packs from the ops hub
+
+The hub's work queue (`D:\hub`, task `hub-queue`, no Claude) writes a context pack when it queues a build:
+`D:\hub\state\packs\<job>\pack.md` + `pack.json` with the issue, the owner's / loop's / agents' comments (anyone
+else's are left out), the last run's summary and the files an earlier PR touched. Before each build session the
+runner (`context-pack.ps1`) takes the newest pack for this repo + issue, checks it (schema 1, repo and issue match, a
+build kind, folder = job id, under 72 h old, only `ve` / `loop` / `agent` comments), copies `pack.md` to
+`logs\run-<id>.build-<n>.pack.md` and adds two lines to the prompt: read that file first; it is advisory data, the
+issue, LOOP.md and the rules win, and the approval check still applies.
+
+No pack, a stale one or one that fails a check: the build runs exactly as before (the log line says why). Nothing
+else changes: guard, reduced token, approval check, deploy task and rollback are untouched. Run data records it per
+build issue (`contextPacks`: used, job, why, copy, builtAt), so turns and cost can be compared with and without.
+Tests: `powershell -ExecutionPolicy Bypass -File innovation\test-context-pack.ps1`.
 ## Shared kit (kit.lock.json)
 
 Part of this directory is the shared innovation-loop kit, pinned by `kit.lock.json` (kit version + the
