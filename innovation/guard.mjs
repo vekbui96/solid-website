@@ -76,6 +76,10 @@ const NEVER = [
   [new RegExp(`\\.innovation-loop(?!-${esc(PROJECT)}\\b)`, "i"), "another innovation loop's state"],
   [/programdata[\\/]+innovation-loop/i, "the elevated side's directory (only the scripts talk to it)"],
   [/design-taste-frontend|taste-skill|tasteskill/i, "the taste design skill (not used by the loop: its finish gate must never arm)"],
+  // the ops hub's auto-approval provenance records: only the hub writes them, and check-approval.ps1 /
+  // merge-pr.ps1 read them; a session never touches them (a forged record would turn an approval into `auto`
+  // or a hub approval into the owner's)
+  [/hub[\\/]+state[\\/]+auto-approve/i, "the ops hub's auto-approval records (D:\\hub\\state\\auto-approve; only the hub writes them)"],
   ...(CFG.neverTouch || []).map((n) => [new RegExp(n.pattern, n.flags || "i"), n.name]),
 ];
 // secrets: .env files (not .env.example), credential stores, env dumps, gh token
@@ -293,6 +297,14 @@ if (toolName === "Bash" || toolName === "PowerShell") {
     const [g1, g2] = (c.match(/gh(?:\.exe)?["']?\s+([a-z-]+)(?:\s+([a-z-]+))?/i) || []).slice(1).map((x) => (x || "").toLowerCase());
     const named = new RegExp(`(-R|--repo)\\s+["']?(${SLUG_RE})\\b`, "i").test(c) || new RegExp(`repos/(${SLUG_RE})\\b`, "i").test(c);
     if (!named) block(`every gh command must name the repo: -R <owner/repo> (or a repos/<owner/repo>/... API path) of this loop`);
+    // approval labels first, so the message says why (any gh subcommand; reading them with list/view/status is fine)
+    const labelRead = /^\s*\S*gh(\.exe)?["']?\s+(issue|pr)\s+(list|view|status)\b/i.test(c);
+    const labelOp = /(--add-label|--remove-label|--label|labels)/i.test(c);
+    if (/\bapproved\b/i.test(c) && labelOp && !labelRead) block("only the owner adds or removes 'approved'");
+    // the auto-approval labels: the ops hub sets loop:auto, the owner (or the hub inbox's Hold) loop:hold, and
+    // run-loop.ps1 (never a session) applies loop:auto-stopped and takes loop:auto off after MERGE-PR AUTO-SCOPE
+    if (/\bloop:(auto|hold|auto-stopped)\b/i.test(c) && labelOp && !labelRead)
+      block("only the ops hub, the owner and run-loop.ps1 add or remove loop:auto, loop:hold and loop:auto-stopped (on MERGE-PR AUTO-SCOPE just end the build: LOOP-ISSUE-END <n> skipped)");
     const restricted = ["repo", "secret", "variable", "ssh-key", "gpg-key", "auth", "extension", "codespace", "gist", "org", "ruleset", "cache", "alias", "config", "release", "label", "workflow", "attestation", "project"];
     if (restricted.includes(g1)) {
       const ok =
@@ -348,8 +360,6 @@ if (toolName === "Bash" || toolName === "PowerShell") {
       if (g2 === "comment" && (/\s(-b|--body)\s/i.test(c) || /--edit-last|--delete-last/i.test(c)))
         block("comment with --body-file <file in WORK>; never edit/delete comments");
     }
-    if (/\bapproved\b/i.test(c) && /(--add-label|--remove-label|--label|labels)/i.test(c) && !/^\s*\S*gh(\.exe)?["']?\s+(issue|pr)\s+(list|view|status)\b/i.test(c))
-      block("only the owner adds or removes 'approved'");
   }
 
   // proposal sessions are read-only research: no commits, pushes, PRs, comments or label changes

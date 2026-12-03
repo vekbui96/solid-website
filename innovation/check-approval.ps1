@@ -27,6 +27,12 @@
    - the issue body was not edited after that approval (GraphQL lastEditedAt): what gets built is what
      was approved. To change scope after approving, remove and re-add `approved`
    - the body does not say "Manual / needs Ve" (out-of-scope proposals are never built by the loop)
+   - the ops hub's auto-approval: when a provenance record D:\hub\state\auto-approve\<owner>-<repo>-<n>.json
+     matches that `labeled approved` event (its labelEventId is the event id, or, without one, its decidedAt is at
+     most 10 min before the event), `approval` is `auto` and it holds only while the issue has loop:auto, neither
+     loop:hold nor loop:auto-stopped, and its body hashes to the record's bodySha (otherwise "auto-approval
+     voided: ..."). `autoRecord` is the record's path; merge-pr.ps1 checks the PR against its rule (AUTO-SCOPE).
+     No matching record: the owner's own approval (`label`). gate-rules.ps1 Get-AutoApprovalDecision
 
   Also prints `adjustments`: ids of comments by the owner WITHOUT the `<!-- innovation-loop -->` marker (and
   without `<!-- claude-agent -->`: interactive agents posting as the owner are not the owner).
@@ -34,7 +40,8 @@
 
   With -List it checks every open approved proposal, and every open slice of an approved spec, and prints
   the queue: `viaSpec` (the auto-approved slices: issue, spec, specApprovedAt, noticed = the runner's one
-  "Auto-approved via spec" comment is there), `approvals` (issue -> `label` | `via-spec #<spec>`), `buildable` (oldest first),
+  "Auto-approved via spec" comment is there), `approvals` (issue -> `label` | `auto` | `via-spec #<spec>`), `autoVoided`
+  (hub-approved issues whose auto-approval no longer holds: issue + reasons), `buildable` (oldest first),
   `retry` (the buildable ones that are an automatic retry; `opusRetry` those whose retry runs on Opus because a
   non-Opus build failed on the change), `serverDeploy` (buildable issues that deploy the API, by area label or
   "What deploys": built on Opus), `labels` (issue -> labels, for the runner's
@@ -102,7 +109,7 @@ function Test-Issue {
     param([int]$Number, [switch]$AsSpec)
     $res = [ordered]@{ issue = $Number; buildable = $false; reasons = @(); approvedBy = $null; approvedAt = $null; areas = @(); adjustments = @()
         failed = $false; retry = $false; opusRetry = $false; serverDeploy = $false; failure = ''; retryReason = ''; waitingReason = ''; labels = @(); spec = $false
-        approval = 'label'; viaSpec = 0; viaSpecNoticed = $false; viaSpecReasons = @(); waitingOnSlice = $null }
+        approval = 'label'; viaSpec = 0; viaSpecNoticed = $false; viaSpecReasons = @(); waitingOnSlice = $null; autoRecord = ''; autoReasons = @() }
     $i = Get-GhJson @('api', "repos/$Repo/issues/$Number")
     $labels = @($i.labels | ForEach-Object { $_.name })
     $res.labels = $labels
@@ -168,6 +175,24 @@ function Test-Issue {
             if ($later.Count -gt 0) { $res.reasons += 'approved label was removed after it was added' }
             $edited = Get-LastEditedAt -Number $Number
             if ($edited -and ([datetime]$edited -gt [datetime]$lastLabeled.created_at)) { $res.reasons += "issue body edited at $edited, after approval; re-approve (remove and re-add approved) to build it" }
+            # the ops hub's auto-approval (gate-rules.ps1 Get-AutoApprovalDecision): this event is the hub's only with
+            # a matching provenance record; then it holds only while loop:auto is on, no hold, no stop, body unchanged
+            if (-not $AsSpec) {
+                $recPath = Get-AutoApproveRecordPath -Repo $Repo -Issue $Number
+                $rec = $null; $recErr = ''
+                if (Test-Path -LiteralPath $recPath -PathType Leaf) { try { $rec = [IO.File]::ReadAllText($recPath) | ConvertFrom-Json } catch { $recErr = "$($_.Exception.Message)" } }
+                elseif ($labels -contains 'loop:auto' -or $labels -contains 'loop:auto-stopped') {
+                    # Test-Path says "no" on access denied too: with the hub's labels on, make sure the folder is readable
+                    # (an unreadable record must never turn the hub's approval into the owner's)
+                    $dir = Split-Path $recPath
+                    try { if ([IO.Directory]::Exists($dir)) { [void][IO.Directory]::GetFiles($dir, (Split-Path $recPath -Leaf)) } } catch { $recErr = "the folder cannot be read: $($_.Exception.Message)" }
+                }
+                $ad = Get-AutoApprovalDecision -LabelEvent $lastLabeled -Record $rec -RecordError $recErr -Labels $labels -Body "$($i.body)" -Repo $Repo -Issue $Number
+                if ($ad.IsAuto) {
+                    $res.approval = 'auto'; $res.autoRecord = $recPath; $res.autoReasons = @($ad.Reasons)
+                    foreach ($w in $ad.Reasons) { $res.reasons += $w }
+                }
+            }
         }
     }
 
@@ -247,7 +272,8 @@ function Get-Queue {
             $why = $_.waitingReason; if (-not $why) { $why = ($_.reasons -join '; ') }
             [ordered]@{ issue = $_.issue; reason = $why } })
     $labels = [ordered]@{}; foreach ($r in $ok) { $labels["$($r.issue)"] = @($r.labels) }
-    $approvals = [ordered]@{}; foreach ($r in $ok) { $approvals["$($r.issue)"] = $(if ($r.approval -eq 'via-spec') { "via-spec #$($r.viaSpec)" } else { 'label' }) }
+    $approvals = [ordered]@{}; foreach ($r in $ok) { $approvals["$($r.issue)"] = $(if ($r.approval -eq 'via-spec') { "via-spec #$($r.viaSpec)" } elseif ($r.approval -eq 'auto') { 'auto' } else { 'label' }) }
+    $autoVoided = @($results | Where-Object { $_.approval -eq 'auto' -and -not $_.buildable } | ForEach-Object { [ordered]@{ issue = $_.issue; reasons = @($_.autoReasons) } })
     $slots = Get-ProposalSlots -Issues $open -ApprovedViaSpec @($via | ForEach-Object { [int]$_.issue })
 
     # show auto-approved slices as such on the spec checklists
@@ -266,6 +292,7 @@ function Get-Queue {
         serverDeploy = @($ok | Where-Object { $_.serverDeploy } | ForEach-Object { $_.issue })
         labels       = $labels
         approvals    = $approvals
+        autoVoided   = @($autoVoided)
         viaSpec      = @($via | ForEach-Object { [ordered]@{ issue = $_.issue; spec = $_.viaSpec; specApprovedAt = "$($_.approvedAt)"; buildable = [bool]$_.buildable; noticed = [bool]$_.viaSpecNoticed } })
         slots        = [ordered]@{ awaitingReview = @($slots.AwaitingReview); open = $slots.Open; cap = $slots.Cap; free = $slots.Free; newThisRun = $slots.NewThisRun
             specsAwaiting = @($slots.SpecsAwaiting); mayOpenSpec = $slots.MayOpenSpec }

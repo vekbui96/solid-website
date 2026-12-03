@@ -261,6 +261,39 @@ deny.push(
   const off = { ...env, [PREFIX + "_MODE"]: "BUILD" };
   kinds.push([off, 2, ps(`${E} context`)], [off, 2, ps(`${PY} 'focus' --domain ux`)]);
 }
+// ---- the ops hub's auto-approval (contract E): the session never sets the approval labels and never touches the
+// hub's provenance records. Each case must be denied WITH the reason (the message names the rule).
+const AA = "D:\\hub\\state\\auto-approve";
+const apprWhy = /only the owner adds or removes 'approved'/;
+const autoWhy = /only the ops hub, the owner and run-loop\.ps1 add or remove loop:auto, loop:hold and loop:auto-stopped/;
+const recWhy = /auto-approval records/;
+const denyWhy = [
+  [ps(`gh issue edit 12 -R ${R} --add-label approved`), apprWhy],
+  [ps(`gh issue edit 12 -R ${R} --remove-label approved`), apprWhy],
+  [ps(`gh issue edit 12 -R ${R} --add-label loop:in-progress,approved`), apprWhy],
+  [ps(`gh api -X POST repos/${R}/issues/12/labels -f labels[]=approved`), apprWhy],
+  [ps(`gh issue edit 12 -R ${R} --add-label loop:auto`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --remove-label loop:auto`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --add-label loop:hold`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --remove-label loop:hold`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --add-label loop:auto-stopped --remove-label loop:in-progress`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --remove-label loop:auto-stopped`), autoWhy],
+  [ps(`gh issue edit 12 -R ${R} --remove-label loop:in-progress,loop:auto`), autoWhy],
+  [ps(`gh issue create -R ${R} --title x --label loop:proposal --label loop:auto${area} --body-file "${W}\\p.md"`), autoWhy],
+  [ps(`gh pr edit 40 -R ${R} --add-label loop:hold`), autoWhy],
+  [ps(`gh api -X DELETE repos/${R}/issues/12/labels/loop:hold`), autoWhy],
+  [{ tool_name: "Write", tool_input: { file_path: `${AA}\\vekbui96-solid-website-12.json`, content: "{}" } }, recWhy],
+  [{ tool_name: "Edit", tool_input: { file_path: `${AA}\\vekbui96-solid-website-12.json`, old_string: "a", new_string: "b" } }, recWhy],
+  [{ tool_name: "Write", tool_input: { file_path: "d:/hub/state/auto-approve/provenance.jsonl", content: "{}" } }, recWhy],
+  [{ tool_name: "Read", tool_input: { file_path: `${AA}\\vekbui96-solid-website-12.json` } }, recWhy],
+  [ps(`Set-Content -Path ${AA}\\vekbui96-solid-website-12.json -Value x`), recWhy],
+  [ps(`New-Item -ItemType File -Path "${AA}\\vekbui96-solid-website-12.json"`), recWhy],
+  [ps(`Remove-Item "${AA}\\vekbui96-solid-website-12.json"`), recWhy],
+  [ps(`Copy-Item "${W}\\r.json" "D:/hub/state/auto-approve/vekbui96-solid-website-12.json"`), recWhy],
+  [ps(`Get-Content ${AA}\\vekbui96-solid-website-12.json`), recWhy],
+];
+// reading the labels stays allowed
+allow.push(ps(`gh issue list -R ${R} --label loop:auto --state open --json number`), ps(`gh issue view 12 -R ${R} --json labels`));
 let failed = 0;
 function run(c, e = env) {
   const r = spawnSync(process.execPath, [path.join(here, "guard.mjs")], { input: JSON.stringify(c), env: e, encoding: "utf8" });
@@ -278,6 +311,10 @@ for (const c of deny) {
   const r = run(c);
   if (r.code !== 2) { failed++; console.log(`FAIL (should deny): ${JSON.stringify(c.tool_input).slice(0, 160)}`); }
 }
-const total = allow.length + deny.length + kinds.length;
+for (const [c, why] of denyWhy) {
+  const r = run(c);
+  if (r.code !== 2 || !why.test(r.err)) { failed++; console.log(`FAIL (should deny with ${why}): ${JSON.stringify(c.tool_input).slice(0, 160)}\n   ${r.code} ${r.err}`); }
+}
+const total = allow.length + deny.length + kinds.length + denyWhy.length;
 console.log(`${total - failed}/${total} guard cases pass`);
 process.exit(failed ? 1 : 0);

@@ -119,7 +119,7 @@ function Get-GapDecision {
 # dot-source anything from a user-writable checkout). A proposal holds a slot while it AWAITS REVIEW: open,
 # labelled loop:proposal, and neither `approved` (that is the owner's build queue, not discovery's) nor
 # `loop:failed` (listed as "failed, waiting on the owner" instead, see Get-RetryDecision).
-$script:ProposalCap = [int](Get-Cfg 'caps.maxOpen' 5)       # loop.config.json caps; the watcher's $Loops entry carries the same Cap
+$script:ProposalCap = [int](Get-Cfg 'caps.maxOpen' 3)      # loop.config.json caps; the watcher's $Loops entry carries the same Cap
 $script:MaxNewPerRun = [int](Get-Cfg 'caps.maxNewPerRun' 3)
 $script:SpecLabel = 'loop:spec'
 $script:MaxOpenSpecs = 1    # unapproved specs open at the same time
@@ -830,6 +830,7 @@ $script:RetryableFailures = [ordered]@{
     'timeout'            = 'the run hit its time limit mid-build'
     'max-turns'          = 'the session hit its turn limit mid-build'
     'max-budget'         = 'the session hit its USD cap (sessions.json build.sizeSmallMaxBudgetUsd) mid-build'
+    'step-timeout'       = 'the session was stopped at a step that ran over its step limit (loop.config.json stepMinutes)'
 }
 $script:ChangeFailures = [ordered]@{
     'tests'         = 'tests or CI still failed after the fix rounds'
@@ -1021,11 +1022,12 @@ function Format-WaitingOnOwner {
 # loop:in-progress. $EndClass: timeout | max-turns | session-ended. $MergeSha: set when merge-pr merged this
 # issue in this run (then it is never retried: a merge that was not verified needs the owner).
 function Get-UnfinishedFailure {
-    param([string]$EndClass, [string]$MergeSha = '', [int]$TimeoutMinutes = 0, [string]$Who = 'the owner')
-    $class = $EndClass; if ($class -notin @('timeout', 'max-turns', 'max-budget')) { $class = 'session-ended' }
+    param([string]$EndClass, [string]$MergeSha = '', [int]$TimeoutMinutes = 0, [string]$Who = 'the owner', [string]$StepNote = '')
+    $class = $EndClass; if ($class -notin @('timeout', 'max-turns', 'max-budget', 'step-timeout')) { $class = 'session-ended' }
     if ($MergeSha) { $class = 'session-ended' }
     $what = 'The session ended while this issue was still being built.'
     if ($EndClass -eq 'timeout') { $what = "The run hit its $TimeoutMinutes-minute limit while this issue was being built, and the session was stopped." }
+    if ($EndClass -eq 'step-timeout') { $sn = 'a step ran over its step limit'; if ($StepNote) { $sn = $StepNote }; $what = "The session was stopped while this issue was being built: $sn." }
     if ($EndClass -eq 'max-turns') { $what = 'The session hit its turn limit while this issue was being built.' }
     if ($EndClass -eq 'max-budget') { $what = 'The session hit its USD cap (sessions.json build.sizeSmallMaxBudgetUsd) while this issue was being built.' }
     if ($MergeSha) {
@@ -1263,4 +1265,262 @@ function Format-NeedsVeComment {
         "Until $Who clears it, this loop's deploys are paused: runs build, merge and deploy nothing (a FULL run runs as PROPOSE_ONLY) and the approval " +
         "watcher starts no build (approvals, releases, queue drain); proposals go on, and other loops are not affected. Check production first (innovation/README.md, ""Needs Ve: an uncertain deploy""), then clear it from a normal PowerShell:`n`n" +
         "``````powershell`n$ClearCommand`n```````n"
+}
+
+# ==================================================================================================
+# Checkpoints, per-step limits and the ops hub's auto-approval (contract: D:\projects\plans\
+# 2026-12-02-server-architecture\loop-resilience-autoapprove.md, sections A, B and E). Pure functions, except
+# Save-CheckpointFile / Read-CheckpointFile.
+# ==================================================================================================
+$script:CheckpointSteps = @('approval', 'plan', 'branch', 'test', 'pr', 'ci', 'preview', 'merge', 'deploy', 'verify', 'done')
+$script:StepMinutesDefault = [ordered]@{ approval = 10; plan = 20; branch = 10; test = 45; pr = 10; ci = 60; preview = 40 }
+# This loop has no progress.ps1 and no preview step: the runner sees a build's stage only through the scripts the
+# session runs (their logs\<script>-*.log files) and the records they leave in state\. A step the runner cannot see
+# on its own is timed together with the next one it can see; the limit is the sum of the contract's limits:
+#   plan = session start .. first test-gate call      (approval + plan + branch)
+#   test = first test-gate call .. first wait-ci call  (test + pr; a test-gate call after wait-ci starts it again)
+#   ci   = wait-ci call .. merge-pr call               (ci)
+#   merge, deploy, verify: no limit (merge-pr / deploy / rollback own their timeouts; a deploy is never killed midway)
+$script:ObservedStepCovers = [ordered]@{ plan = @('approval', 'plan', 'branch'); test = @('test', 'pr'); ci = @('ci') }
+$script:AutoApproveDir = 'D:\hub\state\auto-approve'
+$script:AutoApprovalText = 'auto (ops hub, 24 h veto window, no hold)'
+$script:AutoLabels = @('loop:auto', 'loop:hold', 'loop:auto-stopped')
+
+# loop.config.json stepMinutes over the contract's defaults (a missing or non-positive value keeps the default).
+function Get-StepMinutes {
+    param($Configured = $null)
+    $m = [ordered]@{}; foreach ($k in $script:StepMinutesDefault.Keys) { $m[$k] = [int]$script:StepMinutesDefault[$k] }
+    if ($Configured) {
+        $names = @(); if ($Configured -is [System.Collections.IDictionary]) { $names = @($Configured.Keys) } else { $names = @($Configured.PSObject.Properties.Name) }
+        foreach ($k in $names) {
+            if (-not $m.Contains("$k")) { continue }
+            $v = 0; if ([int]::TryParse("$($Configured.$k)", [ref]$v) -and $v -gt 0) { $m["$k"] = $v }
+        }
+    }
+    return $m
+}
+
+# The limit (minutes) of an OBSERVED step ($ObservedStepCovers); 0 = no limit.
+function Get-StepLimitMinutes {
+    param([string]$Step, $StepMinutes)
+    if (-not $script:ObservedStepCovers.Contains($Step)) { return 0 }
+    $sum = 0; foreach ($k in $script:ObservedStepCovers[$Step]) { $sum += [int]$StepMinutes[$k] }
+    return $sum
+}
+
+# A build's stage from what its session left behind since it started. $Signals: {Kind; At (datetime); Repo; Pr;
+# HeadSha}, Kind one of test-gate | wait-ci | merge-pr (script logs), merged (state\merge-<n>-<repo>.json),
+# deploy (a deploy / rollback log), deploy-ok (DEPLOY OK), rolled-back (DEPLOY ROLLED-BACK or ROLLBACK OK).
+# The current step is the step of the newest signal, since the first signal of that step's latest run. A merge
+# without a later deploy-ok / rolled-back of the same repo keeps the build at `deploy` (never limited, never resumed),
+# whatever came after. Returns Step, Status (running | ok | failed), Since, Done (contract steps before Step,
+# without preview), Pr, PrRepo, HeadSha and Key (changes whenever the checkpoint should be rewritten).
+function Get-BuildStage {
+    param([datetime]$SessionStart, [object[]]$Signals = @())
+    $stepOf = @{ 'test-gate' = 'test'; 'wait-ci' = 'ci'; 'merge-pr' = 'merge'; 'merged' = 'deploy'; 'deploy' = 'deploy'; 'deploy-ok' = 'done'; 'rolled-back' = 'verify' }
+    $rank = @{ 'test-gate' = 1; 'wait-ci' = 2; 'merge-pr' = 3; 'merged' = 4; 'deploy' = 5; 'deploy-ok' = 6; 'rolled-back' = 6 }
+    $start = $SessionStart.ToUniversalTime()
+    $ss = @($Signals | Where-Object { $_ -and $stepOf.ContainsKey("$($_.Kind)") -and $_.At -and ([datetime]$_.At).ToUniversalTime() -ge $start } |
+            Sort-Object @{ Expression = { ([datetime]$_.At).ToUniversalTime() } }, @{ Expression = { $rank["$($_.Kind)"] } })
+    $step = 'plan'; $since = $start; $status = 'running'
+    if ($ss.Count -gt 0) {
+        $last = $ss[$ss.Count - 1]; $step = $stepOf["$($last.Kind)"]; $i = $ss.Count - 1
+        while ($i -gt 0 -and $stepOf["$($ss[$i - 1].Kind)"] -eq $step) { $i-- }
+        $since = ([datetime]$ss[$i].At).ToUniversalTime()
+        if ($step -eq 'done') { $status = 'ok' } elseif ($step -eq 'verify') { $status = 'failed' }
+    }
+    # an unresolved merge wins: the deploy state decides, never a step limit or a resume
+    $open = [ordered]@{}
+    foreach ($s in $ss) {
+        $r = "$($s.Repo)"
+        if ($s.Kind -eq 'merged') { $open[$r] = ([datetime]$s.At).ToUniversalTime() }
+        elseif ($s.Kind -in @('deploy-ok', 'rolled-back') -and $open.Contains($r)) { $open.Remove($r) }
+    }
+    if ($open.Count -gt 0 -and $step -notin @('deploy')) {
+        $step = 'deploy'; $status = 'running'; $since = @($open.Values | Sort-Object)[0]
+    }
+    $idx = [array]::IndexOf($script:CheckpointSteps, $step)
+    $done = @($script:CheckpointSteps[0..([math]::Max(0, $idx - 1))] | Where-Object { $_ -ne 'preview' })
+    if ($idx -le 0) { $done = @() }
+    $pr = 0; $prRepo = ''; $head = ''
+    foreach ($s in $ss) {
+        if ([int]$s.Pr -gt 0) { $pr = [int]$s.Pr; if ("$($s.Repo)") { $prRepo = "$($s.Repo)" } }
+        if ("$($s.HeadSha)") { $head = "$($s.HeadSha)" }
+    }
+    $key = "$step|$status|$($since.ToString('o'))|$pr|$head|$($ss.Count)"
+    return [pscustomobject]@{ Step = $step; Status = $status; Since = $since; Done = @($done); Pr = $pr; PrRepo = $prRepo; HeadSha = $head; Key = $key }
+}
+
+# Over its step limit? $Stage from Get-BuildStage, $StepMinutes from Get-StepMinutes. $null, or Step / Minutes /
+# Elapsed / Line (the run log line of the contract).
+function Get-StepOverrun {
+    param($Stage, [datetime]$Now, $StepMinutes, [string]$Name = 'build')
+    if (-not $Stage -or "$($Stage.Status)" -ne 'running') { return $null }
+    $lim = Get-StepLimitMinutes -Step "$($Stage.Step)" -StepMinutes $StepMinutes
+    if ($lim -le 0) { return $null }
+    $el = ($Now.ToUniversalTime() - ([datetime]$Stage.Since).ToUniversalTime()).TotalMinutes
+    if ($el -le $lim) { return $null }
+    return [pscustomobject]@{ Step = "$($Stage.Step)"; Minutes = $lim; Elapsed = [int][math]::Floor($el)
+        Line = "session $Name killed at step $($Stage.Step): over its $lim min step limit" }
+}
+
+# The checkpoint object (contract A) for issue $Issue from a stage. Earlier `done` entries of the same run keep their
+# time; new ones get the time their next step started. $Ended: $null or @{ outcome; by; step }.
+function New-Checkpoint {
+    param([string]$Repo, [int]$Issue, [string]$RunId, $Stage, $Previous = $null, [string]$Branch = '', $Ended = $null, [datetime]$Now = [datetime]::UtcNow)
+    $prevAt = @{}
+    if ($Previous -and "$($Previous.runId)" -eq $RunId) { foreach ($d in @($Previous.done | Where-Object { $_ })) { $prevAt["$($d.step)"] = "$($d.at)" } }
+    $at = ([datetime]$Stage.Since).ToUniversalTime().ToString('o')
+    $done = @($Stage.Done | ForEach-Object { $a = $at; if ($prevAt.ContainsKey("$_")) { $a = $prevAt["$_"] }; [ordered]@{ step = "$_"; at = $a; runId = $RunId } })
+    $br = $Branch; if (-not $br -and $Previous -and "$($Previous.runId)" -eq $RunId) { $br = "$($Previous.branch)" }
+    $cp = [ordered]@{ schema = 1; repo = $Repo; issue = $Issue; runId = $RunId; pr = [int]$Stage.Pr; prRepo = "$($Stage.PrRepo)"; branch = $br; headSha = "$($Stage.HeadSha)"
+        current = [ordered]@{ step = "$($Stage.Step)"; status = "$($Stage.Status)"; since = $at }
+        done = @($done); updatedAt = $Now.ToUniversalTime().ToString('o'); ended = $null }
+    if ($Ended) {
+        $es = "$($Ended.step)"; if (-not $es) { $es = "$($Stage.Step)" }
+        $cp.ended = [ordered]@{ outcome = "$($Ended.outcome)"; at = $Now.ToUniversalTime().ToString('o'); by = "$($Ended.by)"; step = $es }
+    }
+    return $cp
+}
+
+# Written atomically (a temp file, then a replace): a reader never sees half a checkpoint.
+function Save-CheckpointFile {
+    param([string]$Path, $Checkpoint)
+    $dir = Split-Path $Path
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $tmp = "$Path.$PID.tmp"
+    [IO.File]::WriteAllText($tmp, ($Checkpoint | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
+    if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($tmp, $Path, [NullString]::Value) } else { [IO.File]::Move($tmp, $Path) }
+}
+function Read-CheckpointFile {
+    param([string]$Path)
+    try { if (Test-Path -LiteralPath $Path -PathType Leaf) { return ([IO.File]::ReadAllText($Path) | ConvertFrom-Json) } } catch { }
+    return $null
+}
+
+# The resume rule (contract A) for a new build of an issue with checkpoint $Checkpoint (from an earlier run).
+# $PrState: {State = open | closed | merged | ''; HeadSha} of the checkpoint's PR, read now. This loop resumes only
+# with a PR (it cannot see plan / branch progress, so there is nothing to resume before one). Returns Resume, Never
+# (merge / deploy / verify started and not ended: Get-DeployCertainty decides, nothing is re-run), Line (the
+# prompt's `- RESUME:` text without the dash; '' when there is no checkpoint) and Since (when that build started).
+function Get-ResumePoint {
+    param($Checkpoint, $PrState = $null)
+    $mk = { param([bool]$Resume, [bool]$Never, [string]$Line) [pscustomobject]@{ Resume = $Resume; Never = $Never; Line = $Line; Since = $since } }
+    $since = $null
+    if (-not $Checkpoint) { return (& $mk $false $false '') }
+    $run = "$($Checkpoint.runId)"
+    $done = @(@($Checkpoint.done) | Where-Object { $_ } | ForEach-Object { "$($_.step)" })
+    if ($done.Count -gt 0) { $first = @($Checkpoint.done)[0]; if ($first.at) { $since = [datetime]$first.at } }
+    $last = ''; if ($done.Count -gt 0) { $last = $done[$done.Count - 1] }
+    $cur = ''; if ($Checkpoint.current) { $cur = "$($Checkpoint.current.step)" }
+    $ended = $Checkpoint.ended
+    $outcome = ''; if ($ended) { $outcome = "$($ended.outcome)" }
+    if ($ended -and $outcome -in @('deployed', 'rolled-back')) { return (& $mk $false $false "RESUME: none (the build in run $run ended $outcome)") }
+    $late = @('merge', 'deploy', 'verify', 'done')
+    if (($late -contains $cur) -or ($late -contains $last)) {
+        if (-not $ended) { return (& $mk $false $true "RESUME: none (run $run stopped at step $cur, after the merge started; its deploy state decides, nothing is re-run)") }
+        return (& $mk $false $false "RESUME: none (run $run got to step $cur and ended $outcome)")
+    }
+    $pr = [int]$Checkpoint.pr; $head = "$($Checkpoint.headSha)"
+    if ($pr -le 0) { return (& $mk $false $false "RESUME: none (run $run opened no PR; nothing to resume)") }
+    $st = ''; $nowHead = ''; if ($PrState) { $st = "$($PrState.State)"; $nowHead = "$($PrState.HeadSha)" }
+    if ($st -ne 'open') { $w = $st; if (-not $w) { $w = 'unreadable' }; return (& $mk $false $false "RESUME: none (PR #$pr is $w)") }
+    if (-not $head) { return (& $mk $false $false "RESUME: none (run $run recorded no head for PR #$pr)") }
+    if ($nowHead -ne $head) {
+        $a = $head; if ($a.Length -gt 7) { $a = $a.Substring(0, 7) }; $b = $nowHead; if ($b.Length -gt 7) { $b = $b.Substring(0, 7) }
+        return (& $mk $false $false "RESUME: none (PR #$pr head moved: $a -> $b)")
+    }
+    $next = $cur
+    if (-not $next -or $done -contains $next) { $i = [array]::IndexOf($script:CheckpointSteps, $last); $next = $script:CheckpointSteps[[math]::Min($i + 1, $script:CheckpointSteps.Count - 1)] }
+    $h7 = $head; if ($h7.Length -gt 7) { $h7 = $h7.Substring(0, 7) }
+    return (& $mk $true $false "RESUME: steps done: $($done -join ', ') (run $run); resume at $next; PR #$pr head $h7. Re-check approval first (always); do not redo the done steps unless the head moved")
+}
+
+# ---- the ops hub's auto-approval (contract E) ------------------------------------------------------
+# sha256 of the issue body exactly as the GitHub API returns it (UTF-8, no normalisation), lowercase hex, first 16.
+function Get-BodySha16 {
+    param([AllowNull()][string]$Body)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $h = $sha.ComputeHash((New-Object Text.UTF8Encoding $false).GetBytes("$Body")) } finally { $sha.Dispose() }
+    return ((($h | ForEach-Object { $_.ToString('x2') }) -join '').Substring(0, 16))
+}
+
+# D:\hub\state\auto-approve\<owner>-<repo>-<issue>.json
+function Get-AutoApproveRecordPath {
+    param([string]$Repo, [int]$Issue, [string]$Dir = $script:AutoApproveDir)
+    return (Join-Path $Dir ('{0}-{1}.json' -f ($Repo -replace '/', '-'), $Issue))
+}
+
+# Is the owner's last `labeled approved` event ($LabelEvent: id, created_at) the ops hub's auto-approval? Only with a
+# provenance record ($Record) whose labelEventId is that event's id, or, when it has none, whose decidedAt is at most
+# 10 minutes before the event. Then approval `auto`, valid only while the issue has loop:auto, no loop:hold, no
+# loop:auto-stopped, and its body hashes to the record's bodySha. No matching record: approval `label` (Ve's own).
+# A record that exists but cannot be read ($RecordError) fails closed. Returns Approval, IsAuto, Valid, Reasons.
+function Get-AutoApprovalDecision {
+    param($LabelEvent, $Record = $null, [string]$RecordError = '', [string[]]$Labels = @(), [AllowNull()][string]$Body = '', [string]$Repo, [int]$Issue)
+    $mk = { param([bool]$Auto, [string[]]$Why) [pscustomobject]@{ Approval = $(if ($Auto) { 'auto' } else { 'label' }); IsAuto = $Auto; Valid = ($Auto -and @($Why).Count -eq 0); Reasons = @($Why | Where-Object { $_ }) } }
+    if ($RecordError) { return (& $mk $true @("auto-approval voided: the ops hub's record cannot be read ($RecordError)")) }
+    if (-not $Record -or -not $LabelEvent) { return (& $mk $false @()) }
+    $match = $false
+    $eid = 0L; [void][long]::TryParse("$($LabelEvent.id)", [ref]$eid)
+    $rid = 0L; $hasId = ($Record.PSObject.Properties.Name -contains 'labelEventId') -and [long]::TryParse("$($Record.labelEventId)", [ref]$rid) -and $rid -gt 0
+    if ($hasId) { $match = ($eid -gt 0 -and $rid -eq $eid) }
+    elseif ($Record.decidedAt -and $LabelEvent.created_at) {
+        try {
+            $d = ([datetime]$Record.decidedAt).ToUniversalTime(); $e = ([datetime]$LabelEvent.created_at).ToUniversalTime()
+            $match = ($d -le $e -and ($e - $d).TotalMinutes -le 10)
+        } catch { $match = $false }
+    }
+    if (-not $match) { return (& $mk $false @()) }
+    $why = @()
+    if ("$($Record.schema)" -ne '1') { $why += "auto-approval voided: record schema $($Record.schema) is not 1" }
+    $ri = 0; [void][int]::TryParse("$($Record.issue)", [ref]$ri)
+    if ("$($Record.repo)" -ne $Repo -or $ri -ne $Issue) { $why += "auto-approval voided: the record names $($Record.repo)#$($Record.issue)" }
+    $r = $Record.rule
+    if (-not $r -or -not ("$($r.maxFiles)" -match '^\d+$' -and [int]"$($r.maxFiles)" -gt 0) -or -not ("$($r.maxLines)" -match '^\d+$' -and [int]"$($r.maxLines)" -gt 0) -or @($r.allow | Where-Object { $_ }).Count -eq 0) { $why += 'auto-approval voided: the record has no usable rule (allow, maxFiles, maxLines)' }
+    if ($Labels -notcontains 'loop:auto') { $why += 'auto-approval voided: loop:auto was removed' }
+    if ($Labels -contains 'loop:hold') { $why += 'auto-approval voided: loop:hold is set' }
+    if ($Labels -contains 'loop:auto-stopped') { $why += 'auto-approval voided: loop:auto-stopped is set (the change grew past the small-change rule; Ve re-approves it by hand)' }
+    $bs = Get-BodySha16 $Body
+    if ("$($Record.bodySha)".ToLowerInvariant() -ne $bs) { $why += "auto-approval voided: the issue body changed since the notice (sha $bs, record $($Record.bodySha))" }
+    return (& $mk $true $why)
+}
+
+# merge-pr.ps1's build-time check of an auto-approved change against its record's rule: the PR's files ($Files:
+# filename, previous_filename, additions, deletions) and additions + deletions. Frontend repo only. Returns Ok,
+# Reasons, Files (count), Lines.
+function Get-AutoScopeVerdict {
+    param([object[]]$Files = @(), $Rule, [string]$RepoArea = 'frontend')
+    $fs = @($Files | Where-Object { $_ })
+    $lines = 0; foreach ($f in $fs) { $lines += [int]"$($f.additions)" + [int]"$($f.deletions)" }
+    $why = New-Object System.Collections.ArrayList
+    if ($RepoArea -ne 'frontend') { [void]$why.Add("auto-approved changes are frontend only; this PR is in a $RepoArea repo") }
+    if (-not $Rule) { [void]$why.Add('no rule in the auto-approval record') }
+    else {
+        $maxF = 0; [void][int]::TryParse("$($Rule.maxFiles)", [ref]$maxF); $maxL = 0; [void][int]::TryParse("$($Rule.maxLines)", [ref]$maxL)
+        $names = @($fs | ForEach-Object { "$($_.filename)"; "$($_.previous_filename)" } | Where-Object { $_ } | ForEach-Object { $_.Replace('\', '/') } | Select-Object -Unique)
+        $count = @($fs | ForEach-Object { "$($_.filename)" } | Select-Object -Unique).Count
+        if ($count -gt $maxF) { [void]$why.Add("$count files changed, the rule allows $maxF") }
+        if ($lines -gt $maxL) { [void]$why.Add("$lines lines changed (additions + deletions), the rule allows $maxL") }
+        $allow = @($Rule.allow | Where-Object { $_ }); $never = @($Rule.never | Where-Object { $_ })
+        foreach ($n in $names) {
+            $hit = $null; $ok = $false
+            try {
+                foreach ($re in $never) { if ([regex]::IsMatch($n, "$re", 'IgnoreCase')) { $hit = "$re"; break } }
+                foreach ($re in $allow) { if ([regex]::IsMatch($n, "$re")) { $ok = $true; break } }
+            } catch { [void]$why.Add("the rule has an invalid pattern ($($_.Exception.Message))"); break }
+            if ($hit) { [void]$why.Add("$n matches the never list ($hit)") }
+            elseif (-not $ok) { [void]$why.Add("$n is outside the allowed paths") }
+        }
+    }
+    $rs = @($why); if ($rs.Count -gt 6) { $rs = @($rs[0..5]) + @("and $($rs.Count - 6) more") }
+    return [pscustomobject]@{ Ok = ($why.Count -eq 0); Reasons = @($rs); Files = @($fs).Count; Lines = $lines }
+}
+
+# 'label' -> 've', 'auto' -> 'auto', 'via-spec #n' -> 'via-spec' (work-view `approval`); Text is what summaries say.
+function Get-ApprovalKind {
+    param([string]$Approval)
+    if ($Approval -eq 'auto') { return [pscustomobject]@{ Kind = 'auto'; Text = $script:AutoApprovalText } }
+    if ($Approval -like 'via-spec*') { return [pscustomobject]@{ Kind = 'via-spec'; Text = $Approval } }
+    return [pscustomobject]@{ Kind = 've'; Text = 'label' }
 }

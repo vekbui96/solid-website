@@ -13,9 +13,18 @@
                   "deploy":  "innovation-loop-api"
               },
     "caps":  {
-                 "maxOpen":  5,
+                 "maxOpen":  3,
                  "maxNewPerRun":  3
              },
+    "stepMinutes":  {
+                        "approval":  10,
+                        "plan":  20,
+                        "branch":  10,
+                        "test":  45,
+                        "pr":  10,
+                        "ci":  60,
+                        "preview":  40
+                    },
     "areas":  [
                   "frontend",
                   "backend",

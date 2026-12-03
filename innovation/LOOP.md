@@ -147,7 +147,10 @@ handle them, and you never touch issues without `loop:proposal`.
 | `loop:spec`        | a one-page spec for a big feature; never built, only its slices | the loop, when opening the spec  |
 | `size:small`       | small change: built with the cheaper model                      | the loop when opening it, or the owner |
 | `test-only`        | adds or changes tests only: built with the cheaper model        | the loop when opening it, or the owner |
-| `approved`         | the owner says go                                               | **Ve only**          |
+| `approved`         | the owner says go                                               | **Ve only** (or the ops hub's auto-approval, below) |
+| `loop:auto`        | the ops hub will auto-approve this small proposal after 24 h    | the ops hub (never the loop)     |
+| `loop:hold`        | the owner's veto of the auto-approval                           | the owner / hub inbox Hold (never the loop) |
+| `loop:auto-stopped`| an auto-approved build grew past the small-change rule          | run-loop.ps1 (never a session)   |
 | `loop:in-progress` | the loop is building it now                                     | the loop                         |
 | `loop:deployed`    | shipped and verified live; issue closed                         | the loop                         |
 | `loop:failed`      | build/test/deploy failed or rolled back; see comments           | the loop                         |
@@ -186,7 +189,17 @@ You never add `approved` and never comment `/hold`. The runner keeps a "## Spec 
 checklist comment on the spec (you never edit it) and closes the spec once every slice is deployed or closed.
 `check-approval.ps1` never builds a spec.
 
-**Proposal slots (the one cap rule).** A proposal holds one of the 5 slots while it awaits review:
+**Auto-approval by the ops hub (small ideas, 24 h veto window).** The hub (not the loop) may approve one of your
+open proposals (not a spec) when its declared lines (section 5 step 6: Goal, Auto-class, Files, Size) fit its
+small-change rule: it adds `loop:auto` and posts a notice; after 24 h without a veto (`loop:hold`, a closed
+issue, an edited body, or Ve's own `approved`) it records the approval in `D:\hub\state\auto-approve` and adds
+`approved`. `check-approval.ps1` then reports `approval: auto`; it holds only while `loop:auto` is on, there is
+no `loop:hold` or `loop:auto-stopped`, and the body is unchanged ("auto-approval voided: ..." otherwise).
+`merge-pr.ps1` checks the PR against the same rule before merging (`MERGE-PR AUTO-SCOPE`, section 3 step 9).
+You never set or remove `approved`, `loop:auto`, `loop:hold` or `loop:auto-stopped`, and never touch the hub's
+records (the guard blocks all of it).
+
+**Proposal slots (the one cap rule).** A proposal holds one of the 3 slots while it awaits review:
 open, `loop:proposal`, and neither `approved` (the owner's build queue) nor `loop:failed` (those are listed as
 "failed, waiting on the owner" instead). A spec awaiting review holds ONE slot (none once approved); its
 slices hold slots as they are opened (an auto-approved slice holds none: it is build queue), and go before any
@@ -234,7 +247,13 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
 1. **Take the issue.** If the header says `APPROVAL: via-spec #<spec>`, the issue is a slice auto-approved by
    the owner's approval of its spec: it has no `approved` label and needs none (`check-approval.ps1 -Issue <n>`
    reports `approval: via-spec`); build it exactly like any approved issue and say `approval: via-spec #<spec>`
-   in your summary. If the header says `retry: yes`, this is the ONE automatic retry of a build that
+   in your summary. If the header says `APPROVAL: auto (ops hub, ...)`, the ops hub approved it (section 1):
+   build it like any approved issue, inside its **Files:** and **Size:** lines, and say
+   `approval: auto (ops hub, 24 h veto window, no hold)` in your summary. If the header has a `RESUME: steps
+   done: ...` line, an earlier run got that far with the PR it names and that PR's head is unchanged: re-check the
+   approval (step 2) and mark it (step 4), then continue that PR (check it out as in the retry case of step 6, no
+   new branch) from the step it names; redo a done step only if something you find contradicts it.
+   `RESUME: none (...)` means build afresh. If the header says `retry: yes`, this is the ONE automatic retry of a build that
    failed for a reason outside the change, or of a Sonnet build that failed on the change (then this session runs
    on Opus; `check-approval.ps1 -Issue <n>` shows its `retryReason`): read the last attempt's failure comment and
    PR first, and build it like any other, with the differences in steps 4 and 6. Print `LOOP-ISSUE-START <n>` as plain text; at
@@ -343,6 +362,11 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    - `MERGE-PR OK <mergeSha>`: go to 10.
    - `MERGE-PR CI-FAILED ...`: the head changed or CI was re-run after wait-ci; go back to wait-ci.ps1.
    - `MERGE-PR REFUSED ...` or `CI-TIMEOUT`: nothing was merged. Go to Failure (no rollback needed).
+   - `MERGE-PR AUTO-SCOPE ...` (an auto-approved issue whose PR grew past the hub's small-change rule): nothing
+     was merged. Stop the build here: do not shrink or fix the PR, do not close it, add no failure comment and
+     no label (leave `loop:in-progress`), and end the session with `LOOP-ISSUE-END <n> skipped` and the
+     AUTO-SCOPE line in your summary. The runner adds `loop:auto-stopped`, removes `loop:auto` and
+     `loop:in-progress`, and comments; the owner decides.
 10. **Deploy and verify.** `<SCRIPTS>\deploy.ps1 -Issue <n> -MergeSha <mergeSha> -ExpectString "<string>"`
     in the BACKGROUND (omit `-ExpectString` only if the merge changes nothing that ships in the bundle; for a
     change the test gate accepted with `-NoVisibleString`, pass the same `-NoVisibleString "<why>"` here
@@ -399,7 +423,8 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
       `scope` (step 3), `deploy-failed` (deploy or verify failed and was rolled back), `other` (anything
       else; when unsure, `other`).
 
-    run-loop.ps1 writes `timeout`, `max-turns` or `session-ended` itself when the session stops mid-build.
+    run-loop.ps1 writes `timeout`, `max-turns`, `step-timeout` (a step over its limit, loop.config.json
+    `stepMinutes`: retried once, like `timeout`) or `session-ended` itself when the session stops mid-build.
 
 ## 4. Gates (summary)
 
@@ -475,10 +500,15 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    `gh issue create -R vekbui96/solid-website --title "<title>" --label loop:proposal --label area:<frontend|backend|both> --body-file <file>`,
    adding `--label size:small` when its Size is S and it needs no server deploy, or `--label test-only` when
    it only adds or changes tests (either makes the build use the cheaper model; the owner can change it
-   before approving). Body format (start with the marker line; a slice's next line is its `Part of` line):
+   before approving). Body format (start with the marker line; a slice's next line is its `Part of` line; then
+   the four declaration lines, every proposal, slices included):
 
    ```
    <!-- innovation-loop -->
+   **Goal:** G<1-4> <goal name>
+   **Auto-class:** docs | tests | copy | small-fix | none
+   **Files:** `path/one`, `path/two`
+   **Size:** ~<N> lines
    ## What
    ## Why
    (what Ve or a visitor will notice, in one plain sentence first; then any measurement behind
@@ -494,6 +524,17 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    ## Scope
    "In scope for the loop." OR "**Manual / needs Ve**: <why: which rule-8 item>. The loop will not build this."
    ```
+
+   The declaration lines are read by code (the ops hub's auto-approve rule), so keep them exact and honest:
+   - **Goal:** the one of Ve's goals it serves most: `G1 an idea is usable by friends within days`,
+     `G2 a few minutes of checking in keeps Ve up to date`, `G3 a feature Ve uses and loves`,
+     `G4 Ve understands the system`.
+   - **Auto-class:** `docs` (documentation only), `tests` (tests only), `copy` (visible text only), `small-fix`
+     (a small front-end fix), or `none` (anything else: server, data, dependencies, config, a new feature, or
+     when unsure). Only the first four can be auto-approved, and only front-end changes.
+   - **Files:** every file the change will touch, repo-relative, each in backticks.
+   - **Size:** your estimate of the lines changed (added + removed), e.g. `~40 lines`. If the build ends up
+     bigger or touching other files, an auto-approved build is stopped before the merge (`MERGE-PR AUTO-SCOPE`).
 
 7. **A spec** is opened with
    `gh issue create -R vekbui96/solid-website --title "Spec: <feature>" --label loop:proposal --label loop:spec --label area:<frontend|backend|both> --body-file <file>`.

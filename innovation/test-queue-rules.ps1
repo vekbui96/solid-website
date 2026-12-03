@@ -782,6 +782,171 @@ $pfK = Get-LoopMdSections -Text $md2 -Sections (Get-PromptSections 'propose')
 Check ($pcK.Length -lt $pfK.Length -and $pcK -notmatch "(\n[ \t]*){3,}") "compact proposal prompt is smaller ($($pcK.Length) < $($pfK.Length) chars), no blank-line runs"
 Check ($rlC -match "Get-PromptSections 'build'" -and $rlC -match "Get-PromptSections 'propose'" -and $rlC -notmatch '\$sections = @\(') 'run-loop.ps1 takes its section lists from the one map'
 
+# ---- checkpoints, step limits, resume (contract A/B) -----------------------------------------------------
+$t0 = ([datetime]'2026-12-03T10:00:00Z').ToUniversalTime()
+function Sig { param([string]$K, [int]$Min, [string]$Repo = '', [int]$Pr = 0, [string]$Head = '') [pscustomobject]@{ Kind = $K; At = $t0.AddMinutes($Min); Repo = $Repo; Pr = $Pr; HeadSha = $Head } }
+$sm = Get-StepMinutes $null
+Check ($sm.test -eq 45 -and $sm.ci -eq 60 -and $sm.approval -eq 10) 'step minutes default to the contract'
+$sm2 = Get-StepMinutes ([pscustomobject]@{ test = 30; ci = 0; bogus = 5; plan = 'x' })
+Check ($sm2.test -eq 30 -and $sm2.ci -eq 60 -and $sm2.plan -eq 20 -and -not $sm2.Contains('bogus')) 'configured step minutes override; zero, junk and unknown keys ignored'
+Check ((Get-StepLimitMinutes 'plan' $sm) -eq 40 -and (Get-StepLimitMinutes 'test' $sm) -eq 55 -and (Get-StepLimitMinutes 'ci' $sm) -eq 60) 'observed steps sum the contract steps they cover (plan 40, test 55, ci 60)'
+foreach ($k in 'merge', 'deploy', 'verify', 'done') { Check ((Get-StepLimitMinutes $k $sm) -eq 0) "$k has no step limit" }
+$st = Get-BuildStage -SessionStart $t0 -Signals @()
+Check ($st.Step -eq 'plan' -and $st.Status -eq 'running' -and $st.Since -eq $t0 -and (@($st.Done) -join ',') -eq 'approval') 'no signal yet: plan since the session start, approval done'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'test-gate' 2), (Sig 'test-gate' 9), (Sig 'test-gate' -30))
+Check ($st.Step -eq 'test' -and $st.Since -eq $t0.AddMinutes(2) -and (@($st.Done) -join ',') -eq 'approval,plan,branch') "test since the FIRST test-gate of the session (older ones ignored) (got $($st.Step) $($st.Since))"
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'test-gate' 2), (Sig 'wait-ci' 20 -Pr 41), (Sig 'test-gate' 30), (Sig 'test-gate' 35))
+Check ($st.Step -eq 'test' -and $st.Since -eq $t0.AddMinutes(30) -and $st.Pr -eq 41) 'a CI fix round starts the test step again; the PR is kept'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'test-gate' 2), (Sig 'wait-ci' 20 -Pr 41), (Sig 'wait-ci' 29 -Pr 41))
+Check ($st.Step -eq 'ci' -and $st.Since -eq $t0.AddMinutes(20) -and (@($st.Done) -join ',') -eq 'approval,plan,branch,test,pr') 'ci since the first wait-ci call; pr done'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'wait-ci' 20 -Pr 41), (Sig 'merge-pr' 21 -Pr 41))
+Check ($st.Step -eq 'merge' -and -not (Get-StepOverrun -Stage $st -Now $t0.AddHours(5) -StepMinutes $sm)) 'merge-pr running: step merge, never over a limit'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'merge-pr' 21 -Pr 41), (Sig 'merged' 30 'solid-website' 41 'abc1234'))
+Check ($st.Step -eq 'deploy' -and $st.Since -eq $t0.AddMinutes(30) -and $st.HeadSha -eq 'abc1234' -and $st.PrRepo -eq 'solid-website') 'merged: deploy since the merge, head and repo from the record'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'merged' 30 'solid-website' 41), (Sig 'deploy-ok' 40 'solid-website'))
+Check ($st.Step -eq 'done' -and $st.Status -eq 'ok' -and (@($st.Done) -contains 'verify')) 'DEPLOY OK: done, verify done'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'merged' 30 'solid-website' 41), (Sig 'rolled-back' 40 'solid-website'))
+Check ($st.Step -eq 'verify' -and $st.Status -eq 'failed') 'rolled back: verify failed'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'merged' 30 'solid-website-api' 7), (Sig 'test-gate' 45))
+Check ($st.Step -eq 'deploy' -and $st.Since -eq $t0.AddMinutes(30)) 'an unresolved merge keeps the build at deploy whatever follows (no limit, no resume)'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'merged' 30 'solid-website-api' 7), (Sig 'deploy-ok' 38 'solid-website-api'), (Sig 'test-gate' 45))
+Check ($st.Step -eq 'test' -and $st.Since -eq $t0.AddMinutes(45)) 'area:both: after the API deployed, the front end half is at test again'
+$st = Get-BuildStage -SessionStart $t0 -Signals @()
+Check (-not (Get-StepOverrun -Stage $st -Now $t0.AddMinutes(40) -StepMinutes $sm)) 'plan at 40 min: within its limit'
+$ov = Get-StepOverrun -Stage $st -Now $t0.AddMinutes(41) -StepMinutes $sm -Name 'build-12'
+Check ($ov -and $ov.Step -eq 'plan' -and $ov.Minutes -eq 40 -and $ov.Line -eq 'session build-12 killed at step plan: over its 40 min step limit') "plan at 41 min: over, with the contract's log line (got $($ov.Line))"
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'wait-ci' 1 -Pr 41))
+Check ([bool](Get-StepOverrun -Stage $st -Now $t0.AddMinutes(62) -StepMinutes $sm) -and -not (Get-StepOverrun -Stage $st -Now $t0.AddMinutes(60) -StepMinutes $sm)) 'ci: over after 60 min, not at 59'
+$k1 = (Get-BuildStage -SessionStart $t0 -Signals @((Sig 'test-gate' 2))).Key; $k2 = (Get-BuildStage -SessionStart $t0 -Signals @((Sig 'test-gate' 2), (Sig 'test-gate' 3))).Key
+Check ($k1 -ne $k2) 'the stage key changes with every new signal (checkpoint rewritten)'
+$st = Get-BuildStage -SessionStart $t0 -Signals @((Sig 'wait-ci' 20 -Pr 41))
+$cp = New-Checkpoint -Repo 'vekbui96/solid-website' -Issue 12 -RunId 'r1' -Stage $st -Branch 'loop/12-x' -Now $t0.AddMinutes(21)
+Check ($cp.schema -eq 1 -and $cp.issue -eq 12 -and $cp.pr -eq 41 -and $cp.current.step -eq 'ci' -and $cp.current.status -eq 'running' -and @($cp.done).Count -eq 5 -and $null -eq $cp.ended -and $cp.branch -eq 'loop/12-x') 'checkpoint shape (contract A)'
+$cp2 = New-Checkpoint -Repo 'vekbui96/solid-website' -Issue 12 -RunId 'r1' -Stage (Get-BuildStage -SessionStart $t0 -Signals @((Sig 'wait-ci' 20 -Pr 41), (Sig 'merge-pr' 25 -Pr 41))) -Previous ($cp | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Ended @{ outcome = 'failed'; by = 'runner'; step = '' }
+Check ($cp2.ended.outcome -eq 'failed' -and $cp2.ended.by -eq 'runner' -and $cp2.ended.step -eq 'merge' -and (@($cp2.done | Where-Object { $_.step -eq 'pr' })[0].at -eq $cp.done[4].at) -and $cp2.branch -eq 'loop/12-x') 'ended record; earlier done times and the branch kept within the run'
+$cpPath = Join-Path $tmp 'checkpoints\12.json'
+Save-CheckpointFile -Path $cpPath -Checkpoint $cp; Save-CheckpointFile -Path $cpPath -Checkpoint $cp2
+$rb = Read-CheckpointFile $cpPath
+Check ($rb -and $rb.ended.outcome -eq 'failed' -and @(Get-ChildItem (Split-Path $cpPath) -Filter '*.tmp').Count -eq 0) 'checkpoint written atomically (replace, no temp left) and read back'
+Check ($null -eq (Read-CheckpointFile (Join-Path $tmp 'checkpoints\nope.json'))) 'missing checkpoint reads as null'
+function CkPt { param([string[]]$Done, [string]$Cur, [int]$Pr = 41, [string]$Head = 'aaaaaaa1111', $Ended = $null)
+    [pscustomobject]@{ runId = 'r1'; pr = $Pr; headSha = $Head; current = [pscustomobject]@{ step = $Cur; status = 'running' }
+        done = @($Done | ForEach-Object { [pscustomobject]@{ step = $_; at = '2026-12-03T10:00:00Z' } }); ended = $Ended } }
+$open = [pscustomobject]@{ State = 'open'; HeadSha = 'aaaaaaa1111' }
+$r = Get-ResumePoint -Checkpoint $null
+Check (-not $r.Resume -and -not $r.Never -and $r.Line -eq '') 'no checkpoint: no RESUME line'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr') 'ci') -PrState $open
+Check ($r.Resume -and $r.Line -like 'RESUME: steps done: approval, plan, branch, test, pr (run r1); resume at ci; PR #41 head aaaaaaa. Re-check approval first*') "open PR, same head: resume at ci (got $($r.Line))"
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr') 'ci' -Ended ([pscustomobject]@{ outcome = 'skipped' })) -PrState $open
+Check ($r.Resume) 'ended skipped (AUTO-SCOPE stop) with the PR open and unchanged: resumes'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr') 'ci') -PrState ([pscustomobject]@{ State = 'open'; HeadSha = 'bbbbbbb2222' })
+Check (-not $r.Resume -and $r.Line -eq 'RESUME: none (PR #41 head moved: aaaaaaa -> bbbbbbb)') "head moved: none (got $($r.Line))"
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr') 'ci') -PrState ([pscustomobject]@{ State = 'closed'; HeadSha = 'aaaaaaa1111' })
+Check (-not $r.Resume -and $r.Line -eq 'RESUME: none (PR #41 is closed)') 'PR closed: none'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr') 'ci') -PrState $null
+Check (-not $r.Resume -and $r.Line -like '*is unreadable*') 'PR state unknown: none (fail closed)'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan') 'test' -Pr 0 -Head '') -PrState $null
+Check (-not $r.Resume -and -not $r.Never -and $r.Line -like 'RESUME: none (run r1 opened no PR*') 'no PR yet: build afresh'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr', 'ci', 'merge') 'deploy') -PrState $open
+Check (-not $r.Resume -and $r.Never -and $r.Since -eq [datetime]'2026-12-03T10:00:00Z') 'stopped at deploy, not ended: never resume (deploy certainty decides)'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr', 'ci') 'merge') -PrState $open
+Check ($r.Never) 'stopped while merge-pr ran: never resume'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr', 'ci', 'merge', 'deploy', 'verify') 'done' -Ended ([pscustomobject]@{ outcome = 'deployed' })) -PrState $open
+Check (-not $r.Resume -and -not $r.Never -and $r.Line -like '*ended deployed*') 'ended deployed: none'
+$r = Get-ResumePoint -Checkpoint (CkPt @('approval', 'plan', 'branch', 'test', 'pr', 'ci', 'merge') 'deploy' -Ended ([pscustomobject]@{ outcome = 'failed' })) -PrState $open
+Check (-not $r.Resume -and -not $r.Never) 'merged earlier and ended: none, not never'
+Check ($script:RetryableFailures.Contains('step-timeout')) 'step-timeout is retried once, like timeout'
+$uf = Get-UnfinishedFailure -EndClass 'step-timeout' -StepNote 'it was at step ci for over its 60 min step limit'
+Check ($uf.Class -eq 'step-timeout' -and $uf.Synopsis -match 'step ci for over its 60 min' -and $uf.Synopsis -match 'retries it once') "unfinished step-timeout: class and synopsis (got $($uf.Class))"
+Check ((Get-UnfinishedFailure -EndClass 'step-timeout' -MergeSha 'abc').Class -eq 'session-ended') 'step-timeout after a merge: session-ended, never retried'
+Check ((Format-FailureMarker 'step-timeout') -match 'class=step-timeout') 'step-timeout failure marker'
+
+# ---- the ops hub's auto-approval (contract E) ------------------------------------------------------------
+Check ((Get-BodySha16 'hello') -eq '2cf24dba5fb0a30e') 'body sha: sha256 hex, first 16'
+Check ((Get-BodySha16 "caf$([char]0xe9)`r`nx") -eq ((Get-BodySha16 "caf$([char]0xe9)`r`nx")) -and (Get-BodySha16 "a`r`nb") -ne (Get-BodySha16 "a`nb")) 'body sha: UTF-8, no newline normalisation'
+Check ((Get-BodySha16 $null) -eq (Get-BodySha16 '')) 'null body hashes like an empty one'
+Check ((Get-AutoApproveRecordPath -Repo 'vekbui96/solid-website' -Issue 93) -eq 'D:\hub\state\auto-approve\vekbui96-solid-website-93.json') 'record path'
+$body = "<!-- innovation-loop -->`n**Goal:** G2 x`n**Auto-class:** docs`n**Files:** ``README.md```n**Size:** ~40 lines"
+$rule = [pscustomobject]@{ version = 1; allow = @('^README\.md$', '^docs/', '^src/.*\.(md|txt)$'); never = @('(^|/)\.env', '^innovation/', '(^|/)package\.json$'); maxFiles = 3; maxLines = 100 }
+function Rec { param([long]$Id = 555, [string]$Decided = '2026-12-03T09:58:00Z', [string]$Sha = (Get-BodySha16 $body), $Rule = $rule, [string]$Repo = 'vekbui96/solid-website', [int]$Issue = 93, [int]$Schema = 1)
+    $o = [pscustomobject]@{ schema = $Schema; repo = $Repo; issue = $Issue; decidedAt = $Decided; labeledAt = '2026-12-03T10:00:00Z'; bodySha = $Sha; class = 'docs'; goal = 'G2'; files = @('README.md'); lines = 40; rule = $Rule; noticeCommentId = 1; by = 'ops-hub auto-approve' }
+    if ($Id -gt 0) { $o | Add-Member labelEventId $Id }
+    return $o }
+$ev = [pscustomobject]@{ id = 555; created_at = '2026-12-03T10:00:00Z'; event = 'labeled' }
+$lb = @('loop:proposal', 'approved', 'loop:auto', 'area:frontend')
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'auto' -and $d.Valid -and @($d.Reasons).Count -eq 0) "matching record by event id, loop:auto, body unchanged: valid auto ($(@($d.Reasons) -join '; '))"
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record $null -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'label' -and -not $d.IsAuto) 'no record: the owner''s own approval (label)'
+$d = Get-AutoApprovalDecision -LabelEvent ([pscustomobject]@{ id = 777; created_at = '2026-12-04T09:00:00Z' }) -Record (Rec) -Labels @('loop:proposal', 'approved', 'loop:auto-stopped') -Body 'edited' -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'label') 'a later event with another id (Ve re-approved after a stop): label, the record no longer applies'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Id 0 -Decided '2026-12-03T09:51:00Z') -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'auto' -and $d.Valid) 'no labelEventId yet: decidedAt 9 min before the event matches'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Id 0 -Decided '2026-12-03T09:49:00Z') -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'label') 'decidedAt 11 min before: no match'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Id 0 -Decided '2026-12-03T10:01:00Z') -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Approval -eq 'label') 'decidedAt after the event: no match'
+foreach ($c in @(
+        @{ L = @('loop:proposal', 'approved', 'area:frontend'); W = 'loop:auto was removed' },
+        @{ L = @($lb + 'loop:hold'); W = 'loop:hold is set' },
+        @{ L = @($lb + 'loop:auto-stopped'); W = 'loop:auto-stopped is set' })) {
+    $d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $c.L -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+    Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match [regex]::Escape($c.W) -and (@($d.Reasons) -join ';') -match '^auto-approval voided: ') "voided: $($c.W)"
+}
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $lb -Body ($body + ' ') -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match 'body changed') 'voided: body sha differs'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Sha ((Get-BodySha16 $body).ToUpperInvariant())) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.Valid) 'an upper-case record sha still matches'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Issue 94) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.IsAuto -and -not $d.Valid) 'voided: record names another issue'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Schema 2) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.IsAuto -and -not $d.Valid) 'voided: unknown schema'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Rule ([pscustomobject]@{ allow = @(); maxFiles = 0; maxLines = 'x' })) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match 'no usable rule') 'voided: no usable rule'
+$d = Get-AutoApprovalDecision -LabelEvent $ev -RecordError 'bad json' -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93
+Check ($d.IsAuto -and -not $d.Valid) 'unreadable record: fails closed'
+function FileRow { param([string]$N, [int]$A = 5, [int]$D = 1, [string]$Prev = '') [pscustomobject]@{ filename = $N; previous_filename = $Prev; additions = $A; deletions = $D } }
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md' 30 10), (FileRow 'docs/a.md' 20)) -Rule $rule
+Check ($v.Ok -and $v.Files -eq 2 -and $v.Lines -eq 61) "within the rule: ok ($(@($v.Reasons) -join '; '))"
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md'), (FileRow 'docs/a.md'), (FileRow 'docs/b.md'), (FileRow 'docs/c.md')) -Rule $rule
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match '4 files changed, the rule allows 3') 'too many files'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md' 90 20)) -Rule $rule
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match '110 lines changed') 'too many lines (additions + deletions)'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/App.tsx')) -Rule $rule
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'src/App.tsx is outside the allowed paths') 'a path outside allow'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'docs/package.json')) -Rule ([pscustomobject]@{ allow = @('^docs/'); never = @('(^|/)package\.json$'); maxFiles = 3; maxLines = 100 })
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'never list') 'never wins over allow'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'docs/new.md' -Prev 'innovation/LOOP.md')) -Rule $rule
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'innovation/LOOP.md matches the never list') 'a rename is judged on both names'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule $rule -RepoArea 'backend'
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'frontend only') 'backend repo: never auto'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule ([pscustomobject]@{ allow = @('('); never = @(); maxFiles = 3; maxLines = 100 })
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'invalid pattern') 'an invalid rule pattern fails closed'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule $null
+Check (-not $v.Ok) 'no rule: refused'
+Check ((Get-ApprovalKind 'auto').Text -eq 'auto (ops hub, 24 h veto window, no hold)' -and (Get-ApprovalKind 'auto').Kind -eq 'auto' -and (Get-ApprovalKind 'label').Kind -eq 've' -and (Get-ApprovalKind 'via-spec #4').Kind -eq 'via-spec') 'approval kinds and the summary text'
+$pa = @((Iss 1 'loop:proposal', 'loop:auto'), (Iss 2 'loop:proposal', 'approved', 'loop:auto'), (Iss 3 'loop:proposal'))
+$s = Get-ProposalSlots -Issues $pa -Cap 3
+Check ((($s.AwaitingReview) -join ',') -eq '1,3' -and $s.Free -eq 1) 'a proposal in its veto window holds a slot; an auto-approved one does not'
+$lc = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'loop.config.json')) | ConvertFrom-Json
+Check ($script:ProposalCap -eq 3 -and [int]$lc.caps.maxOpen -eq 3) 'review cap 3 (contract F)'
+
+# ---- runner and scripts wiring (text checks) -----------------------------------------------------------
+$rlT = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'run-loop.ps1'))
+$mpT = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'merge-pr.ps1'))
+$caT = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check-approval.ps1'))
+$lmT = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'LOOP.md'))
+Check ($rlT -match 'Invoke-AutoStopped -Issue \$n' -and $rlT.IndexOf('Invoke-AutoStopped -Issue $n') -lt $rlT.IndexOf('Close-UnfinishedIssues -Issues @($n)')) 'run-loop relabels an AUTO-SCOPE stop before the unfinished-issue path'
+Check ($rlT -match "'--add-label', 'loop:auto-stopped'" -and $rlT -match "@\('loop:auto', 'loop:in-progress', 'loop:failed'\)") 'run-loop adds loop:auto-stopped and removes loop:auto / loop:in-progress'
+Check ($rlT -match 'build #\$n ended: outcome=skipped \(refused by the pre-check' -and $rlT -match 'build #\$n ended: outcome=failed \(the session could not be started\)') 'every build path logs build #N ended'
+Check ($rlT -match 'issues = @\(\$script:IssueRows\)' -and ([regex]::Matches($rlT, 'issues = @\(\$script:IssueRows\)')).Count -ge 2) 'run data carries issues[] (normal and failsafe)'
+Check ($rlT -match "EndClass = 'step-timeout'" -and $rlT -match 'Start-ReducedAndWatch' -and $rlT -notmatch '\.GetNewClosure\(\)') 'build sessions are watched (step-timeout), no closure'
+Check ($rlT -notmatch 'ViaPolicyOutcomes') 'no reference to the cardlens-only via-policy state'
+Check ($mpT -match 'MERGE-PR AUTO-SCOPE' -and $mpT -match 'Get-AutoScopeVerdict' -and $mpT -match 'auto-stopped-\$Issue' -and $mpT.IndexOf('Get-AutoScopeVerdict') -lt $mpT.IndexOf("'pr', 'merge'")) 'merge-pr checks AUTO-SCOPE before merging'
+Check ($caT -match 'Get-AutoApprovalDecision' -and $caT -match "'auto'") 'check-approval decides auto approvals'
+Check ($lmT -match '\*\*Goal:\*\* G<1-4>' -and $lmT -match '\*\*Auto-class:\*\* docs \| tests \| copy \| small-fix \| none' -and $lmT -match '\*\*Files:\*\*' -and $lmT -match '\*\*Size:\*\* ~<N> lines' -and $lmT -match 'MERGE-PR AUTO-SCOPE') 'LOOP.md: proposal declaration lines and the AUTO-SCOPE stop'
+Check ($lmT -notmatch 'one of the 5 slots') 'LOOP.md says 3 slots'
+
 if ($script:fail -gt 0) { Write-Host "TEST-QUEUE-RULES FAIL ($script:fail failed, $script:pass passed)"; exit 1 }
 Write-Host "TEST-QUEUE-RULES PASS ($script:pass checks)"
 exit 0

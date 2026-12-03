@@ -3,12 +3,16 @@
   The ONLY way the loop merges to main. Checks everything in code, waits for CI on the PR's EXACT head
   commit, then merges with --match-head-commit.
   Last output line: MERGE-PR OK <mergeSha> | MERGE-PR REFUSED <why> | MERGE-PR CI-FAILED <why> | MERGE-PR CI-TIMEOUT <why>
+  | MERGE-PR AUTO-SCOPE <why>
 
 .DESCRIPTION
   1. check-approval.ps1 -Issue <n> -InProgress must pass (approved by the owner, not edited since, not manual)
   2. the PR is open, base main, not a draft, from a branch of the same repo named loop/<issue>-<slug>,
      opened by the owner
-  3. no changed file matches a protected path, and no added line fails hooks.ps1 Test-MergeLine
+  3. no changed file matches a protected path, and no added line fails hooks.ps1 Test-MergeLine. If the approval
+     is `auto` (the ops hub's, check-approval.ps1), the PR must also fit the rule in the hub's provenance record:
+     frontend repo, files <= maxFiles, additions + deletions <= maxLines, every path in `allow` and none in
+     `never`; otherwise MERGE-PR AUTO-SCOPE (exit 1, nothing merged; state\auto-stopped-<issue>.json for the runner)
   4. if this repo is the server repo: the server side must be deployable, decided BEFORE merging because
      merging may deploy: in the commits already on main that the live server lacks, no protected path that
      changes what the server runs (inert ones such as innovation/**, .github/** are listed as MERGE-PR GAP;
@@ -54,6 +58,15 @@ try {
     $apCode = $LASTEXITCODE; $ErrorActionPreference = $prevEap
     Write-Log "check-approval: exit $apCode $($ap -join ' ')"
     if ($apCode -ne 0) { Refuse "issue #$Issue is not buildable: $($ap -join ' ')" }
+    $apj = $null; try { $apj = (@($ap | Where-Object { "$_".TrimStart().StartsWith('{') }) | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+    if (-not $apj) { Refuse "cannot read check-approval's answer for #$Issue" }
+    $autoRec = $null
+    if ("$($apj.approval)" -eq 'auto') {
+        # re-read the ops hub's record here (the path is fixed, never taken from the output): its rule decides below
+        $recPath = Get-AutoApproveRecordPath -Repo $script:HubRepo -Issue $Issue
+        try { $autoRec = [IO.File]::ReadAllText($recPath) | ConvertFrom-Json } catch { Refuse "issue #$Issue is auto-approved but its record $recPath cannot be read: $($_.Exception.Message)" }
+        Write-Log "approval: $($script:AutoApprovalText); record $recPath (class $($autoRec.class), rule v$($autoRec.rule.version))"
+    }
 
     # ---- 2. the PR itself ------------------------------------------------------------
     $p = Get-GhJson @('api', "repos/$Slug/pulls/$Pr")
@@ -85,6 +98,20 @@ try {
         }
     }
     Write-Log "files ok: $(@($files | ForEach-Object { $_.filename }) -join ', ')"
+    # an auto-approved change must still fit the small-change rule it was approved under (gate-rules.ps1
+    # Get-AutoScopeVerdict). If it grew, nothing is merged: the runner stops the build, leaves the PR open and hands
+    # the issue back to the owner (loop:auto-stopped).
+    if ($autoRec) {
+        $av = Get-AutoScopeVerdict -Files $files -Rule $autoRec.rule -RepoArea "$($repoCfg.area)"
+        if (-not $av.Ok) {
+            $why = "grew past the small-change rule: $(@($av.Reasons) -join '; ')"
+            Save-State "auto-stopped-$Issue" @{ issue = $Issue; repo = $repoCfg.name; pr = $Pr; headSha = $headSha; files = $av.Files; lines = $av.Lines; why = $why; atUtc = [DateTime]::UtcNow.ToString('o') }
+            Write-Log "AUTO-SCOPE: $why" 'ERROR'
+            Write-Output "MERGE-PR AUTO-SCOPE $why"
+            exit 1
+        }
+        Write-Log "auto-scope ok: $($av.Files) files, $($av.Lines) lines within the rule (max $($autoRec.rule.maxFiles) files, $($autoRec.rule.maxLines) lines)"
+    }
 
     # ---- 4. server deployability (decided BEFORE merging) ------------------------------
     Invoke-Git -Repo $clone -Arguments @('fetch', 'origin', '--prune') -Quiet | Out-Null
