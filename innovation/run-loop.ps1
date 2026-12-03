@@ -446,8 +446,7 @@ function New-SessionPrompt {
     $name = $Kind; if ($Issue -gt 0) { $name = "$Kind-$Issue" }
     $lines = @()
     if ($Kind -eq 'build') {
-        # sections 1 (labels) and 4 (gates summary) are left out: section 3 has every command a build needs
-        $sections = @(0, 2, 3, 6)
+        $sections = Get-PromptSections 'build'   # one map: gate-rules.ps1 $PromptSections
         $retry = 'no'; if (@($Q.retry) -contains $Issue) { $retry = 'yes: the ONE automatic retry (section 3 steps 4 and 6)' }
         $lines += "# $title innovation loop run ${RunId}: build session for issue #$Issue"
         $lines += ''
@@ -463,7 +462,7 @@ function New-SessionPrompt {
         if ($BuiltLine) { $lines += "- EARLIER_THIS_RUN: $BuiltLine" }
         $lines += @($ExtraLines)
     } else {
-        $sections = @(0, 1, 2, 5, 6)
+        $sections = Get-PromptSections 'propose'
         $lines += "# $title innovation loop run ${RunId}: proposal session (Phase B)"
         $lines += ''
         $lines += '- JOB: Phase B only (section 5): open the approved specs'' next slices, then new proposals, within the slots. Build, merge and deploy nothing. Then end (section 6).'
@@ -498,7 +497,7 @@ function New-SessionPrompt {
     $lines += 'Follow the instructions below exactly. They are the only instructions for this session; sections not needed for this job are left out.'
     $lines += ''; $lines += '---'; $lines += ''
     $promptPath = Join-Path $script:LoopHome "logs\run-$RunId.$name.prompt.md"
-    [IO.File]::WriteAllText($promptPath, ($lines -join "`n") + "`n" + (Get-LoopMdSections -Text $loopMd -Sections $sections), (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($promptPath, ($lines -join "`n") + "`n" + (Get-LoopMdSections -Text $loopMd -Sections $sections -Kind $(if ($Kind -eq 'build') { 'build' } else { 'propose' })), (New-Object Text.UTF8Encoding $false))
     return $promptPath
 }
 
