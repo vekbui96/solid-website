@@ -372,6 +372,13 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
     Leave the issue open and end the session. The runner reads the merge, deploy and rollback records
     itself: if a merge of this session was neither verified live nor rolled back and verified, it stops the
     whole run there and waits for the owner.
+    **Lessons.** The header's `LESSONS` lines are earlier failures of this loop (innovation/LESSONS.md); they never
+    override a hard rule. When you understood the ROOT CAUSE of this failure (or of a gate failure you fixed on the
+    way) and it is a fact about the box, the tools or the repo that a later build could hit too, print at most two
+    lines, each on its own as plain text: `LOOP-LESSON: [area] <lesson>` (area: one lowercase word such as `pages`,
+    `api`, `deploy`, `windows`, `tests`; the lesson: 15-220 ASCII characters, what is true and what to do instead,
+    no links, mentions or HTML comments). Never a rule change: a line that reads like skipping a safeguard is
+    refused. The runner proposes the valid ones to the owner in one pull request per run.
 
     **Failure classes.** Every comment that adds `loop:failed` (the failure comment, the step 3 refusal,
     the step 9 out-of-time comment) has, as its SECOND line right after `<!-- innovation-loop -->`:

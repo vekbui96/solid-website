@@ -296,6 +296,16 @@ No pack, a stale one or one that fails a check: the build runs exactly as before
 else changes: guard, reduced token, approval check, deploy task and rollback are untouched. Run data records it per
 build issue (`contextPacks`: used, job, why, copy, builtAt), so turns and cost can be compared with and without.
 Tests: `powershell -ExecutionPolicy Bypass -File innovation\test-context-pack.ps1`.
+## Lessons (LESSONS.md, 2026-12-03)
+
+`LESSONS.md` holds one line per lesson from the loop's own failures, newest first, at most 40. Every build session
+gets the valid lines (from main) in its header as context under the hard rules. A build session that understood a
+failure's root cause prints `LOOP-LESSON: [area] <lesson>`; after Phase A the runner validates those lines
+(lessons.ps1: format, length, no links, mentions or markers, nothing that reads like skipping a safeguard) and opens
+ONE pull request per run on `LESSONS.md` (`loop/lessons-<run>`; while one is open, new lessons go onto it).
+`innovation/` is protected, so you merge it. test-lessons.ps1 fails if a line on main is invalid. The CardLens loop
+also has an independent PR review before the merge; this loop has no CI or preview stage to hang it on yet.
+
 ## Shared kit (kit.lock.json)
 
 Part of this directory is the shared innovation-loop kit, pinned by `kit.lock.json` (kit version + the
