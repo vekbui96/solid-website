@@ -205,7 +205,7 @@ function Test-ServerHealthy {
         $r = Invoke-HttpRetry -Url $pub -ExpectRegex $expect -Attempts 6 -DelaySec 10 -TimeoutSec 20
         if (-not $r.Ok) { Write-Log "public health ($pub) failed" 'ERROR'; return $false }
     }
-    $contact = 'http://localhost:8080/api/contact'
+    $contact = 'http://127.0.0.1:8080/api/contact'
     $bad = Invoke-ApiProbe -Url $contact -Method 'POST' -Headers @{ 'Content-Type' = 'application/json' } -Body '{"name":"","email":"","message":""}'
     if (-not ($bad.Status -eq 400 -and $bad.Body -match 'Validation failed')) { Write-Log "validation check failed: $($bad.Status)" 'ERROR'; return $false }
     $hp = Invoke-ApiProbe -Url $contact -Method 'POST' -Headers @{ 'Content-Type' = 'application/json' } `

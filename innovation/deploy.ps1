@@ -75,6 +75,7 @@ function Undo([string]$why) {
 # ---- 1. preconditions -------------------------------------------------------------------------
 $plan = $null
 $frontFiles = @()
+$staticPlan = $null; $staticFiles = @()
 try {
     if ($MergeSha -notmatch '^[0-9a-f]{40}$') { throw 'MergeSha must be the full 40-char merge commit sha' }
     # Only a merge made by merge-pr.ps1 for this issue can be deployed (its record lives in state\, which the
@@ -89,6 +90,14 @@ try {
     if ($isFrontRepo) {
         $frontFiles = @($mergeFiles | Where-Object { Test-IsFrontendFile $_ })
         $state.prevSignature = Get-FrontendSignature
+        # public/ files are served as they are: each must come back with the merge's bytes, and a static-only merge
+        # cannot change the page signature, so for it that byte check is the "new build is live" proof (#65)
+        $staticPlan = Get-StaticFilePlan -FrontFiles $frontFiles
+        if (@($staticPlan.Static).Count -gt 0) {
+            $staticFiles = @(Get-StaticFileExpectations -Repo $clone -Sha $MergeSha -Plan $staticPlan)
+            $names = @($staticFiles | ForEach-Object { if ($_.Deleted) { "$($_.Rel) (deleted)" } else { $_.Rel } })
+            Write-Log "static files: $($names -join ', '); static-only=$($staticPlan.StaticOnly)"
+        }
         if ($ExpectString -and $NoVisibleString) { throw 'pass -ExpectString or -NoVisibleString, not both' }
         if ($NoVisibleString) {
             # re-applied here from git at the merge, whatever the session claimed (refused = the revert path below)
@@ -137,8 +146,9 @@ $asset = ''
 if ($isFrontRepo) {
     if (-not (Invoke-FrontendDeploy -RepoName $repoCfg.name -MergeSha $MergeSha -Issue $Issue)) { Undo "the front-end deploy for $MergeSha did not succeed" }
     # with a string: the new build must be served (signature changed); with -NoVisibleString nothing served may change
-    $notSig = ''; if ($frontFiles.Count -gt 0 -and -not $NoVisibleString) { $notSig = $state.prevSignature }
-    $v = Test-FrontendLive -ExpectString $ExpectString -NotSignature $notSig -RepoForSmoke $clone -ShotPath (Join-Path $art 'live.png') -TimeoutSec 600
+    # (static-only: the signature stays; the served static bytes prove the new build instead)
+    $notSig = ''; if ($frontFiles.Count -gt 0 -and -not $NoVisibleString -and -not ($staticPlan -and $staticPlan.StaticOnly)) { $notSig = $state.prevSignature }
+    $v = Test-FrontendLive -ExpectString $ExpectString -NotSignature $notSig -RepoForSmoke $clone -ShotPath (Join-Path $art 'live.png') -TimeoutSec 600 -StaticFiles $staticFiles
     if (-not $v.Ok) { Undo 'live front-end verification failed (string / chunks / render)' }
     if ($NoVisibleString -and (-not $state.prevSignature -or "$($v.Signature)" -ne "$($state.prevSignature)")) {
         Undo "-NoVisibleString: the served build changed ($($state.prevSignature) -> $($v.Signature)) although git said nothing served could"

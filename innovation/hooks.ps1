@@ -305,6 +305,88 @@ function Resolve-SiteUrl {
     param([string]$Site, [string]$Ref)
     return ([uri]::new([uri]$Site, $Ref)).AbsoluteUri
 }
+# ---- static files (public/): served as they are, outside the entry's chunk graph ----------------------------
+# A change that only adds or edits a file under public/ (a 404.html, robots.txt, an image) leaves index.html and
+# every hashed bundle unchanged, so the page signature cannot move and "still serving the previous build" was a
+# false negative (#65: public/404.html, rolled back after a clean Pages deploy). Pure plan (tested in
+# test-live-check.ps1): which merge files are static, and whether the merge is static-only.
+function Get-StaticFilePlan {
+    param([string[]]$FrontFiles)
+    $pub = ("$(Get-Cfg 'frontend.publicDir' 'public')".Replace('\', '/').TrimEnd('/')) + '/'
+    $static = @(); $other = 0
+    foreach ($f in @($FrontFiles | Where-Object { $_ })) {
+        $p = "$f".Replace('\', '/')
+        if ($p.StartsWith($pub, [StringComparison]::OrdinalIgnoreCase) -and $p.Length -gt $pub.Length) { $static += [pscustomobject]@{ Path = $p; Rel = $p.Substring($pub.Length) } }
+        else { $other++ }
+    }
+    return [pscustomobject]@{ Static = @($static); StaticOnly = ($static.Count -gt 0 -and $other -eq 0) }
+}
+
+# The bytes git has for <Sha>:<Path> ($null when the merge deleted the file). Binary-safe (no PowerShell pipe).
+function Get-GitBlobBytes {
+    param([string]$Repo, [string]$Sha, [string]$Path)
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = 'git'
+    $psi.Arguments = "-C `"$Repo`" cat-file blob `"${Sha}:$Path`""
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $ms = New-Object IO.MemoryStream
+    $p.StandardOutput.BaseStream.CopyTo($ms)
+    $p.WaitForExit(); $null = $errTask.Result
+    if ($p.ExitCode -ne 0) { return $null }
+    return $ms.ToArray()
+}
+
+function Get-Sha256Hex { param([byte[]]$Bytes) $s = [Security.Cryptography.SHA256]::Create(); try { return (-join ($s.ComputeHash($Bytes) | ForEach-Object { $_.ToString('x2') })) } finally { $s.Dispose() } }
+
+# What each static file of the merge must look like on the live site: its bytes' hash, or Deleted (404).
+function Get-StaticFileExpectations {
+    param([string]$Repo, [string]$Sha, $Plan)
+    $out = @()
+    foreach ($s in @($Plan.Static)) {
+        $b = Get-GitBlobBytes -Repo $Repo -Sha $Sha -Path $s.Path
+        $text = ''
+        if ($b -and $b.Length -lt 2MB -and -not ([Array]::IndexOf($b, [byte]0) -ge 0)) { $text = [Text.Encoding]::UTF8.GetString($b) }
+        $out += [pscustomobject]@{ Rel = $s.Rel; Deleted = ($null -eq $b); Sha256 = $(if ($b) { Get-Sha256Hex $b } else { '' }); Text = $text }
+    }
+    return @($out)
+}
+
+# GET as bytes (static files can be binary). @{ Status; Bytes }.
+function Invoke-HttpBytes {
+    param([string]$Url, [int]$TimeoutSec = 30)
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.Timeout = $TimeoutSec * 1000; $req.ReadWriteTimeout = $TimeoutSec * 1000
+    $req.UserAgent = 'innovation-loop-verify'; $req.Headers.Add('Cache-Control', 'no-cache')
+    $resp = $null
+    try { $resp = $req.GetResponse() }
+    catch [System.Net.WebException] { if ($_.Exception.Response) { $resp = $_.Exception.Response } else { return @{ Status = 0; Bytes = [byte[]]@() } } }
+    try { $ms = New-Object IO.MemoryStream; $resp.GetResponseStream().CopyTo($ms); return @{ Status = [int]$resp.StatusCode; Bytes = $ms.ToArray() } }
+    finally { $resp.Close() }
+}
+
+# Every expected static file is served with the merge's exact bytes (deleted ones answer 404); -ExpectString may be
+# found in a served static text file. @{ Problem = $null | '<why>'; Found = bool; FoundIn }.
+function Test-StaticFilesLive {
+    param($Files, [string]$ExpectString = '')
+    $site = "$(Get-Cfg 'frontend.siteUrl' '')"
+    $found = $false; $foundIn = ''
+    foreach ($f in @($Files)) {
+        $r = Invoke-HttpBytes -Url (Get-CacheBustedUrl (Resolve-SiteUrl $site $f.Rel))
+        if ($f.Deleted) {
+            if ($r.Status -ne 404) { return @{ Problem = "static $($f.Rel) was deleted but answers $($r.Status)"; Found = $false; FoundIn = '' } }
+            continue
+        }
+        if ($r.Status -ne 200) { return @{ Problem = "static $($f.Rel) status=$($r.Status)"; Found = $false; FoundIn = '' } }
+        $h = Get-Sha256Hex $r.Bytes
+        if ($h -ne $f.Sha256) { return @{ Problem = "static $($f.Rel) still serves other bytes (sha256 $($h.Substring(0, 12)), the merge has $($f.Sha256.Substring(0, 12)))"; Found = $false; FoundIn = '' } }
+        if ($ExpectString -and -not $found -and $f.Text -and $f.Text.Contains($ExpectString)) { $found = $true; $foundIn = $f.Rel }
+    }
+    return @{ Problem = $null; Found = $found; FoundIn = $foundIn }
+}
+
 # The build's signature: its asset set plus a hash of index.html itself (line endings normalised), so a
 # merge that only changes index.html (meta tags, the font link: same hashed bundles) still counts as a new
 # build and is not refused as "still serving the previous build" forever (#22, #39).
@@ -320,7 +402,8 @@ function Get-FrontendSignature {
     return (Get-PageSignature (Invoke-Http -Url (Get-CacheBustedUrl $url)).Body)
 }
 function Test-FrontendLive {
-    param([string]$ExpectString = '', [string]$AbsentString = '', [string]$NotSignature = '', [string]$RepoForSmoke = '', [string]$ShotPath = '', [int]$TimeoutSec = 600)
+    # -StaticFiles: Get-StaticFileExpectations of the merge (public/ files must be served with the merge's bytes).
+    param([string]$ExpectString = '', [string]$AbsentString = '', [string]$NotSignature = '', [string]$RepoForSmoke = '', [string]$ShotPath = '', [int]$TimeoutSec = 600, $StaticFiles = @())
     $site = "$(Get-Cfg 'frontend.siteUrl' '')"
     if (-not $site) { Write-Log 'no frontend.siteUrl: nothing to verify'; return @{ Ok = $true; Asset = $null; Signature = $null } }
     $assetBase = "$(Get-Cfg 'frontend.assetBase' '/assets/')"
@@ -345,12 +428,19 @@ function Test-FrontendLive {
                 # seen there, and its rollback must find the string gone from there as well
                 if ($ExpectString -and -not $g.Found -and $page.Body.Contains($ExpectString)) { $g.Found = $true; $g.FoundIn = 'index.html'; $g.FoundDepth = 0 }
                 if ($AbsentString -and -not $g.AbsentHit -and $page.Body.Contains($AbsentString)) { $g.AbsentHit = 'index.html' }
+                $st = $null
+                if (@($StaticFiles).Count -gt 0) {
+                    $st = Test-StaticFilesLive -Files $StaticFiles -ExpectString $ExpectString
+                    if ($ExpectString -and -not $g.Found -and $st.Found) { $g.Found = $true; $g.FoundIn = "static $($st.FoundIn)"; $g.FoundDepth = 0 }
+                    Write-Log "live static files: $(@($StaticFiles).Count) checked, problem=$(if ($st.Problem) { $st.Problem } else { 'none' })"
+                }
                 $bad = @($g.Unreachable).Count
                 Write-Log ("live entry={0} files={1} maxDepth={2} unreachable={3}{4} expect={5}{6} absentHit={7}{8}" -f $asset, @($g.Files).Count, $g.MaxDepth, $bad,
                     $(if ($bad) { ' (' + ((@($g.Unreachable) | Select-Object -First 5) -join ', ') + ')' } else { '' }),
                     $g.Found, $(if ($g.FoundIn) { " ($($g.FoundIn), depth $($g.FoundDepth))" } else { '' }), $g.AbsentHit,
                     $(if ($g.Capped) { " CAPPED at $($script:LiveChunkCap) files" } else { '' }))
                 $extra = Test-FrontendExtraLive
+                if (-not $extra -and $st -and $st.Problem) { $extra = $st.Problem }
                 if (((-not $ExpectString) -or $g.Found) -and (-not $g.AbsentHit) -and $bad -eq 0 -and -not $g.Capped -and -not $extra) {
                     if (-not $RepoForSmoke) { return @{ Ok = $true; Asset = $asset; Signature = $sig } }
                     $smokeArgs = @((Join-Path $script:KitDir 'smoke.mjs'), $RepoForSmoke, (Get-CacheBustedUrl $site), $(if ($ShotPath) { $ShotPath } else { '-' }), "$(Get-Cfg 'frontend.rootSelector' 'body')")

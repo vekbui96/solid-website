@@ -102,7 +102,7 @@
                    "liveExtraPaths":  [
 
                                       ],
-                   "healthUrl":  "http://localhost:8080/api/health",
+                   "healthUrl":  "http://127.0.0.1:8080/api/health",
                    "healthExpect":  "\"status\"\\s*:\\s*\"UP\"",
                    "publicHealthUrl":  "https://server-pc.tail0e4194.ts.net/api/health",
                    "stableChecks":  4,
@@ -110,7 +110,7 @@
                    "startupTimeoutSec":  120,
                    "smokeGets":  [
                                      {
-                                         "url":  "http://localhost:8080/actuator/health",
+                                         "url":  "http://127.0.0.1:8080/actuator/health",
                                          "expect":  "\"status\"\\s*:\\s*\"UP\"",
                                          "attempts":  5,
                                          "upstreamStatuses":  [
