@@ -160,6 +160,7 @@ $s3 = VsIss 112 'Snapshot writer' -Body (VsBody 3)
 $s4 = VsIss 117 'Home (phone/desktop): Value over time chart on Home' -Body (VsBody 4) -Created '2026-11-22T00:24:55Z'
 function Vs { param($Slice, [object[]]$Issues = @($vsSpec, $s1, $s2, $s3, $s4), $Check = $vsOk, $Spec = $vsSpec, [string]$Edited = '', [object[]]$Comments = @(), [object[]]$SpecComments = @(), [int]$Ev = 0)
     Get-ViaSpecDecision -Slice $Slice -SliceEditedAt $Edited -SliceComments $Comments -SliceApprovalEvents $Ev -Spec $Spec -SpecCheck $Check -SpecComments $SpecComments -Issues $Issues -Owner $owner -Marker $mk }
+function Iss2Hold { param($I) $c = $I.PSObject.Copy(); $c.labels = @(@($I.labels) + [pscustomobject]@{ name = 'loop:hold' }); $c }
 function Why { param($D) ($D.Reasons -join ' | ') }
 
 $d = Vs $s4
@@ -236,6 +237,10 @@ $d = Vs (VsIss 117 'Value over time chart on Home' -Body (VsBody 4) -State 'CLOS
 Check (-not $d.Eligible -and (Why $d) -match 'slice is closed') 'closed slice -> not auto-approved'
 $d = Vs $s4 -Comments @((VsCmt '/hold' -At '2026-11-22T01:00:00Z'))
 Check (-not $d.Eligible -and (Why $d) -match 'put this slice on hold') '/hold comment from Ve -> vetoed'
+$d = Vs (Iss2Hold $s4)
+Check (-not $d.Eligible -and (Why $d) -match 'put this slice on hold \(label loop:hold\)') "loop:hold on the slice (the /hold alias, decision 5) -> vetoed ($(Why $d))"
+$d = Vs $s4 -Spec (Iss2Hold $vsSpec)
+Check (-not $d.Eligible -and (Why $d) -match 'put spec #108 on hold \(label loop:hold\)') "loop:hold on the spec -> every slice held ($(Why $d))"
 $d = Vs $s4 -Comments @((VsCmt 'Hold: let me check the colours first' -At '2026-11-22T01:00:00Z'))
 Check (-not $d.Eligible) '"hold ..." (no slash, any case) also vetoes'
 $d = Vs $s4 -Comments @((VsCmt '/hold' -At '2026-11-22T01:00:00Z' -By 'stranger'))
@@ -895,6 +900,13 @@ foreach ($c in @(
     $d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $c.L -Body $body -Repo 'vekbui96/solid-website' -Issue 93
     Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match [regex]::Escape($c.W) -and (@($d.Reasons) -join ';') -match '^auto-approval voided: ') "voided: $($c.W)"
 }
+$hcm = @([pscustomobject]@{ id = 55; user = [pscustomobject]@{ login = $owner }; body = '/hold, not this week'; created_at = '2026-12-04T09:30:00Z' })
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93 -Comments $hcm -Owner $owner -Marker $mk
+Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match 'commented /hold \(comment 55\)') 'voided: an owner /hold comment (decision 5: the one veto word)'
+$hcm2 = @([pscustomobject]@{ id = 56; user = [pscustomobject]@{ login = 'stranger' }; body = '/hold'; created_at = '2026-12-04T09:30:00Z' },
+    [pscustomobject]@{ id = 57; user = [pscustomobject]@{ login = $owner }; body = "$mk`n/hold"; created_at = '2026-12-04T09:30:00Z' })
+$d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93 -Comments $hcm2 -Owner $owner -Marker $mk
+Check ($d.IsAuto -and $d.Valid) "someone else's /hold and the loop's own comments do not void it (got: $(@($d.Reasons) -join ';'))"
 $d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec) -Labels $lb -Body ($body + ' ') -Repo 'vekbui96/solid-website' -Issue 93
 Check ($d.IsAuto -and -not $d.Valid -and (@($d.Reasons) -join ';') -match 'body changed') 'voided: body sha differs'
 $d = Get-AutoApprovalDecision -LabelEvent $ev -Record (Rec -Sha ((Get-BodySha16 $body).ToUpperInvariant())) -Labels $lb -Body $body -Repo 'vekbui96/solid-website' -Issue 93

@@ -187,7 +187,7 @@ function Test-Issue {
                     $dir = Split-Path $recPath
                     try { if ([IO.Directory]::Exists($dir)) { [void][IO.Directory]::GetFiles($dir, (Split-Path $recPath -Leaf)) } } catch { $recErr = "the folder cannot be read: $($_.Exception.Message)" }
                 }
-                $ad = Get-AutoApprovalDecision -LabelEvent $lastLabeled -Record $rec -RecordError $recErr -Labels $labels -Body "$($i.body)" -Repo $Repo -Issue $Number
+                $ad = Get-AutoApprovalDecision -LabelEvent $lastLabeled -Record $rec -RecordError $recErr -Labels $labels -Body "$($i.body)" -Repo $Repo -Issue $Number -Comments $comments -Owner $Owner -Marker $script:Marker
                 if ($ad.IsAuto) {
                     $res.approval = 'auto'; $res.autoRecord = $recPath; $res.autoReasons = @($ad.Reasons)
                     foreach ($w in $ad.Reasons) { $res.reasons += $w }
