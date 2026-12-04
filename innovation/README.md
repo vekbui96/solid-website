@@ -73,8 +73,9 @@ install-task.ps1; the log's `time: run budget ...` line).
 shares with your interactive sessions): `normal` = as always; `no-opus` = no session on an Opus model (only the Opus builds above: an Opus
 build is deferred, still approved and untouched, to the first run whose verdict allows it; Sonnet builds and
 proposal sessions still run); `hold` = no session at all (the run ends `LOOP-RESULT: NOTHING-TO-DO plan budget
-hold`, $0). It fails open: a missing, unreadable, unknown or stale (older than its `staleAfterMinutes`, default
-30) file counts as `normal` and is logged as a WARN. `run-loop.ps1 -IgnoreBudget` skips it for a supervised
+hold`, $0). A missing, unreadable, unknown or stale (older than its `staleAfterMinutes`, default 30) file is
+`unknown`, which means no Opus: it counts as `no-opus` (a stale `hold` too) and is logged as a WARN (Ve 2026-12-04,
+ops consolidation decision 8: one stale rule for all automation; before, it failed open to `normal`). `run-loop.ps1 -IgnoreBudget` skips it for a supervised
 run. The run log has a `budget:` line per check, and the summary lists deferred issues.
 
 **Queue drain (the approval watcher).** At the end of every FULL run the runner writes

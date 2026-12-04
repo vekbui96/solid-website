@@ -66,7 +66,7 @@
   Do not consult the ops hub's plan budget (D:\hub\state\plan-budget.json) this run: for the owner's supervised
   runs. Without it the runner reads the verdict before every session: normal = as always; no-opus = no
   session on an Opus model (Opus builds wait, approved and untouched, for a later run); hold = no session at
-  all (NOTHING-TO-DO, like the precheck). A missing, unreadable, unknown or stale file counts as normal (WARN).
+  all (NOTHING-TO-DO, like the precheck). A missing, unreadable, unknown or stale file is unknown = no Opus (WARN; decision 8).
 .PARAMETER BudgetFile
   Where the plan budget is read from (default gate-rules.ps1 $PlanBudgetPath); for dry runs and tests.
 
@@ -309,7 +309,7 @@ function Get-QueueLabels {
 function Read-RepoState { param([string]$Kind, [int]$Issue, [string]$RepoName) return (Read-State "$Kind-$Issue-$RepoName") }
 
 # The ops hub's plan-budget verdict, read now (the runner reads it, never claude; before every session, so a
-# verdict that changes mid-run is respected). Fails open: see gate-rules.ps1 Get-PlanBudgetVerdict.
+# verdict that changes mid-run is respected). Stale or missing = unknown = no Opus: see gate-rules.ps1 Get-PlanBudgetVerdict.
 function Get-PlanBudget {
     $path = $BudgetFile; if (-not $path) { $path = $script:PlanBudgetPath }
     $text = $null; $err = ''

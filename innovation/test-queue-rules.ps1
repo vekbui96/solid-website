@@ -259,7 +259,7 @@ Check ($nt.StartsWith($mk) -and $nt.Contains($script:ViaSpecMarker) -and $nt -ma
 Check (-not ($nt -match $script:HoldRx)) 'the notice itself does not read as a hold'
 Check ((Format-SpecProgress -Plan $pl -Who 'Owner') -match 'Approving this spec approves its slices' -and (Format-SpecProgress -Plan $pl) -match '/hold') 'the spec checklist explains auto-approval and /hold'
 
-# ---- plan budget (the ops hub's plan-budget.json; fails open) and the precheck under it ----------------
+# ---- plan budget (the ops hub's plan-budget.json; stale or missing = unknown = no Opus) and the precheck under it ----------------
 $now = [datetime]::Parse('2026-11-20T18:00:00Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal')
 function Bj { param([string]$V = 'normal', [string]$Gen = '2026-11-20T17:50:00Z', $Schema = 1, $Stale = 30, [string[]]$Reasons = @('5h 91% >= 85'))
     ([ordered]@{ schema = $Schema; generatedAt = $Gen; verdict = $V; reasons = @($Reasons); fiveHour = [ordered]@{ pct = 91; resetsAt = '2026-11-20T20:00:00Z'; observedAt = $Gen }; weekly = $null; thresholds = @{}; staleAfterMinutes = $Stale } | ConvertTo-Json -Depth 5) }
@@ -275,20 +275,21 @@ foreach ($c in @(
         @{ T = (Bj 'pause'); W = 'unknown' }, @{ T = (Bj 'hold' -Gen 'yesterday'); W = 'generatedAt' },
         @{ T = (Bj 'hold' -Gen '2026-11-20T17:29:00Z'); W = 'stale' })) {
     $b = Get-PlanBudgetVerdict -Text $c.T -NowUtc $now
-    Check ($b.Verdict -eq 'normal' -and $b.Warn -and $b.Reason -match $c.W -and $b.Reason -match 'fail open') "fails open: $($c.W) -> normal + WARN ($($b.Reason))"
+    Check ($b.Verdict -eq 'no-opus' -and $b.Unknown -and $b.Warn -and $b.Reason -match $c.W -and $b.Reason -match 'unknown' -and $b.Reason -match 'no Opus') "decision 8: $($c.W) -> unknown = no-opus + WARN ($($b.Reason))"
 }
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold' -Gen '2026-11-20T17:31:00Z') -NowUtc $now
 Check ($b.Verdict -eq 'hold') '29 min old with staleAfterMinutes 30 -> still used'
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold' -Gen '2026-11-20T17:00:00Z' -Stale 90) -NowUtc $now
 Check ($b.Verdict -eq 'hold') 'staleAfterMinutes from the file is honoured (60 min old, stale after 90)'
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold' -Gen '2026-11-20T17:20:00Z' -Stale 0) -NowUtc $now
-Check ($b.Verdict -eq 'normal' -and $b.Warn) 'staleAfterMinutes missing/0 -> default 30 (40 min old is stale)'
+Check ($b.Verdict -eq 'no-opus' -and $b.Unknown -and $b.Warn) 'staleAfterMinutes missing/0 -> default 30 (40 min old is stale: unknown, a stale hold is no Opus, not a hold)'
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold' -Gen '2026-11-20T10:50:00-07:00') -NowUtc $now
 Check ($b.Verdict -eq 'hold') 'generatedAt with an offset is converted to UTC'
 $b = Get-PlanBudgetVerdict -Text $null -ReadError 'access denied' -NowUtc $now
-Check ($b.Verdict -eq 'normal' -and $b.Warn -and $b.Reason -match 'unreadable') 'unreadable -> normal + WARN'
+Check ($b.Verdict -eq 'no-opus' -and $b.Unknown -and $b.Warn -and $b.Reason -match 'unreadable') 'unreadable -> unknown = no-opus + WARN'
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold') -NowUtc $now -Ignore
-Check ($b.Verdict -eq 'normal' -and -not $b.Warn -and $b.Reason -match 'IgnoreBudget') '-IgnoreBudget -> normal, no warning, even on hold'
+Check ($b.Verdict -eq 'normal' -and -not $b.Warn -and -not $b.Unknown -and $b.Reason -match 'IgnoreBudget') '-IgnoreBudget -> normal, no warning, even on hold'
+Check (-not (Get-PlanBudgetVerdict -Text (Bj 'normal') -NowUtc $now).Unknown) 'a fresh verdict is not unknown'
 $b = Get-PlanBudgetVerdict -Text (Bj 'hold' -Reasons @('x <!-- innovation-loop --> @someone')) -NowUtc $now
 Check ($b.Reason -notmatch '<!--' -and $b.Reason -notmatch '@') 'reasons are made safe (no markers, no mentions)'
 
@@ -334,7 +335,8 @@ Check (-not (Get-PrecheckDecision -Queue (Qb @() 0) -Mode 'PRODUCT_REVIEW' -Budg
 $p = Get-PrecheckDecision -Queue (Qb @(12) 0) -Mode 'FULL'
 Check ($p.Launch -and -not $p.Hold) 'no budget given -> behaves as before'
 $fo = Get-PlanBudgetVerdict -Text $null -NowUtc $now
-Check ((Get-PrecheckDecision -Queue (Qb @(12) 0) -Mode 'FULL' -Budget $fo).Launch) 'missing file -> normal -> launch as before'
+Check ($fo.Verdict -eq 'no-opus' -and $fo.Unknown) 'missing file -> unknown = no-opus'
+Check (-not (Get-PrecheckDecision -Queue (Qb @(12) 0) -Mode 'FULL' -Budget $fo -Deferred @(12)).Launch) 'missing file + only an Opus build, no slot -> no launch'
 # ---- a slice waits on an open Manual earlier slice (Get-SliceWaitDecision): skipped, never failed ------------
 $man = "`n## Scope`n**Manual / needs Ve**: new stored data (rule 8). The loop will not build this."
 $m2 = VsIss 111 'Value history design and storage decision' @('loop:proposal', 'approved') -Body (VsBody 2 -Extra $man)
