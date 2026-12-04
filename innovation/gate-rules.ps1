@@ -301,10 +301,13 @@ function Format-SpecProgress {
 #  5. the slice body was never edited after it was opened (the loop never edits bodies, so any edit is someone
 #     else's; the owner can still approve an edited slice with `approved`)
 # A hold comment: a comment by the owner WITHOUT the loop marker whose text starts with `/hold` or `hold`
-# (case-insensitive). To build a held slice anyway, the owner adds `approved` to it by hand.
+# (case-insensitive). The label `loop:hold` is its alias (Ve 2026-12-04, ops consolidation decision 5: `/hold` is
+# the one veto word; the label, which the ops hub's inbox Hold adds, keeps working): same scope, while it is on.
+# To build a held slice anyway, the owner adds `approved` to it by hand.
 # ==================================================================================================
 $script:ManualRx = '(?im)^\s*\**\s*(manual\s*/\s*needs\s+ve|manual step required)'
 $script:HoldRx = '^(?i)\s*/?hold\b'
+$script:HoldLabel = 'loop:hold'
 $script:ViaSpecMarker = '<!-- innovation-loop:via-spec -->'
 
 function Get-IssueAuthor {
@@ -400,6 +403,7 @@ function Get-ViaSpecDecision {
             $specT = [datetime]$specAt
             $h = Find-HoldComment -Comments $SpecComments -Owner $Owner -Marker $Marker -Since $specT
             if ($h) { [void]$r.Add("$Owner put spec #$($link.Spec) on hold (comment $($h.id))") }
+            elseif ($sl -contains $script:HoldLabel) { [void]$r.Add("$Owner put spec #$($link.Spec) on hold (label $($script:HoldLabel))") }
             if (-not $created -or $created -le $specT) { [void]$r.Add("opened before spec #$($link.Spec) was (last) approved") }
         }
         $plan = Get-SpecPlan -Spec $Spec -Issues $Issues -Owner $Owner -Marker $Marker
@@ -430,6 +434,7 @@ function Get-ViaSpecDecision {
     if ($SliceApprovalEvents -gt 0) { [void]$r.Add('`approved` was added to and removed from this slice by hand; that decision stands over the spec') }
     $hs = Find-HoldComment -Comments $SliceComments -Owner $Owner -Marker $Marker -Since $created
     if ($hs) { [void]$r.Add("$Owner put this slice on hold (comment $($hs.id))") }
+    elseif ($labels -contains $script:HoldLabel) { [void]$r.Add("$Owner put this slice on hold (label $($script:HoldLabel))") }
     # 5. body never edited
     if ($SliceEditedAt) { [void]$r.Add("body edited at $SliceEditedAt, after it was opened") }
     return [pscustomobject]@{ Linked = $true; Eligible = ($r.Count -eq 0); Spec = $link.Spec; K = $link.K; Of = $link.Of; SpecApprovedAt = $specAt; Reasons = @($r) }
@@ -1456,10 +1461,12 @@ function Get-AutoApproveRecordPath {
 # Is the owner's last `labeled approved` event ($LabelEvent: id, created_at) the ops hub's auto-approval? Only with a
 # provenance record ($Record) whose labelEventId is that event's id, or, when it has none, whose decidedAt is at most
 # 10 minutes before the event. Then approval `auto`, valid only while the issue has loop:auto, no loop:hold, no
-# loop:auto-stopped, and its body hashes to the record's bodySha. No matching record: approval `label` (Ve's own).
+# loop:auto-stopped, no `/hold` comment from $Owner ($Comments; decision 5: /hold is the one veto word, loop:hold its
+# alias), and its body hashes to the record's bodySha. No matching record: approval `label` (Ve's own).
 # A record that exists but cannot be read ($RecordError) fails closed. Returns Approval, IsAuto, Valid, Reasons.
 function Get-AutoApprovalDecision {
-    param($LabelEvent, $Record = $null, [string]$RecordError = '', [string[]]$Labels = @(), [AllowNull()][string]$Body = '', [string]$Repo, [int]$Issue)
+    param($LabelEvent, $Record = $null, [string]$RecordError = '', [string[]]$Labels = @(), [AllowNull()][string]$Body = '', [string]$Repo, [int]$Issue,
+        [object[]]$Comments = @(), [string]$Owner = '', [string]$Marker = '<!-- innovation-loop -->')
     $mk = { param([bool]$Auto, [string[]]$Why) [pscustomobject]@{ Approval = $(if ($Auto) { 'auto' } else { 'label' }); IsAuto = $Auto; Valid = ($Auto -and @($Why).Count -eq 0); Reasons = @($Why | Where-Object { $_ }) } }
     if ($RecordError) { return (& $mk $true @("auto-approval voided: the ops hub's record cannot be read ($RecordError)")) }
     if (-not $Record -or -not $LabelEvent) { return (& $mk $false @()) }
@@ -1482,6 +1489,7 @@ function Get-AutoApprovalDecision {
     if (-not $r -or -not ("$($r.maxFiles)" -match '^\d+$' -and [int]"$($r.maxFiles)" -gt 0) -or -not ("$($r.maxLines)" -match '^\d+$' -and [int]"$($r.maxLines)" -gt 0) -or @($r.allow | Where-Object { $_ }).Count -eq 0) { $why += 'auto-approval voided: the record has no usable rule (allow, maxFiles, maxLines)' }
     if ($Labels -notcontains 'loop:auto') { $why += 'auto-approval voided: loop:auto was removed' }
     if ($Labels -contains 'loop:hold') { $why += 'auto-approval voided: loop:hold is set' }
+    if ($Owner) { $hc = Find-HoldComment -Comments $Comments -Owner $Owner -Marker $Marker; if ($hc) { $why += "auto-approval voided: $Owner commented /hold (comment $($hc.id))" } }
     if ($Labels -contains 'loop:auto-stopped') { $why += 'auto-approval voided: loop:auto-stopped is set (the change grew past the small-change rule; Ve re-approves it by hand)' }
     $bs = Get-BodySha16 $Body
     if ("$($Record.bodySha)".ToLowerInvariant() -ne $bs) { $why += "auto-approval voided: the issue body changed since the notice (sha $bs, record $($Record.bodySha))" }
