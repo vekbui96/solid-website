@@ -1,0 +1,1725 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Components Manifest</title>
+  <style>
+      :root {
+          --bg: #0b0c10;
+          --panel: #121318;
+          --muted: #9aa0a6;
+          --fg: #e8eaed;
+          --ok: #22c55e;
+          --info: #1e88e5;
+          --err: #c62828;
+          --ok-bg: #0c1a13;
+          --info-bg: #0c1624;
+          --err-bg: #1a0e0e;
+          --chip: #1f2330;
+          --border: #2b2f3a;
+          --link: #8ab4f8;
+          --active-ring: 1px; /* 1px active ring for pills and toggles */
+      }
+
+      * {
+          box-sizing: border-box;
+      }
+
+      html,
+      body {
+          margin: 0;
+          background: var(--bg);
+          color: var(--fg);
+          font: 14px/1.5 system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          Ubuntu,
+          Cantarell,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans';
+      }
+
+      .wrap {
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 16px 20px;
+      }
+
+      header {
+          position: sticky;
+          top: 0;
+          backdrop-filter: blur(6px);
+          background: color-mix(in srgb, var(--bg) 84%, transparent);
+          border-bottom: 1px solid var(--border);
+          z-index: 10;
+      }
+
+      h1 {
+          font-size: 20px;
+          margin: 0 0 6px;
+      }
+
+      .summary {
+          display: flex;
+          gap: 12px;
+          flex-wrap: wrap;
+          align-items: center;
+      }
+
+      /* Top filter pills */
+      .filter-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          background: var(--panel);
+          text-decoration: none;
+          cursor: pointer;
+          user-select: none;
+          color: var(--fg);
+      }
+
+      .filter-pill.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: color-mix(in srgb, var(--ok) 18%, #000);
+      }
+
+      .filter-pill.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+      }
+
+      .filter-pill.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+      }
+
+      .filter-pill.all {
+          color: #d7dbe0;
+          border-color: var(--border);
+          background: var(--panel);
+      }
+
+      .filter-pill[aria-disabled='true'] {
+          cursor: default;
+          text-decoration: none;
+      }
+
+      .filter-pill:focus,
+      .filter-pill:active {
+          outline: none;
+          box-shadow: none;
+      }
+
+      /* Selected top pill ring via :target */
+      #filter-all:target ~ header .filter-pill[data-k='all'],
+      #filter-errors:target ~ header .filter-pill[data-k='errors'],
+      #filter-infos:target ~ header .filter-pill[data-k='infos'],
+      #filter-story-errors:target ~ header .filter-pill[data-k='story-errors'],
+      #filter-story-warnings:target ~ header .filter-pill[data-k='story-warnings'],
+      #filter-no-api:target ~ header .filter-pill[data-k='no-api'],
+      #filter-doc-errors:target ~ header .filter-pill[data-k='docs'],
+      #filter-docs:target ~ header .filter-pill[data-k='docs'] {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Hidden targets for filtering */
+      #filter-all,
+      #filter-errors,
+      #filter-infos,
+      #filter-story-errors,
+      #filter-story-warnings,
+      #filter-no-api,
+      #filter-doc-errors,
+      #filter-docs {
+          display: none;
+      }
+
+      main {
+          padding: 36px 0 40px;
+      }
+
+      .grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 18px;
+      }
+
+      /* one card per row */
+
+      .card {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          /* Keep a deep-linked card clear of the sticky header when scrolled into view */
+          scroll-margin-top: 110px;
+      }
+
+      /* Highlight the card deep-linked via components.html#<manifest-id> */
+      .card:target {
+          box-shadow: 0 0 0 2px var(--info);
+          border-color: var(--info);
+      }
+
+      .head {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+      }
+
+      .title {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+      }
+
+      .title h2 {
+          font-size: 16px;
+          margin: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .meta {
+          font-size: 12px;
+          color: var(--muted);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .kv {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+      }
+
+      .chip {
+          font-size: 12px;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: var(--chip);
+          border: 1px solid var(--border);
+      }
+
+      .hint {
+          color: var(--muted);
+          font-size: 12px;
+      }
+
+      .badges {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      /* Per-card badges: labels become toggles when clickable */
+      .badge {
+          font-size: 12px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          border: 1px solid var(--border);
+          background: var(--chip);
+          color: #d7dbe0;
+      }
+
+      .badge.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+      }
+
+      .badge.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+      }
+
+      .badge.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .snippet-warning {
+          margin-top: 8px;
+          padding: 8px 10px;
+          border-radius: 8px;
+          border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border));
+          background: var(--info-bg);
+          color: #b3d9ff;
+          font-size: 12px;
+      }
+
+      .as-toggle {
+          cursor: pointer;
+      }
+
+      /* 1px ring on active toggle */
+      .tg-err:checked + label.as-toggle,
+      .tg-info:checked + label.as-toggle,
+      .tg-stories:checked + label.as-toggle,
+      .tg-docs:checked + label.as-toggle,
+      .tg-subcomponents:checked + label.as-toggle,
+      .tg-content:checked + label.as-toggle,
+      .tg-props:checked + label.as-toggle {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Panels: hidden by default, shown when respective toggle checked */
+      .panels {
+          display: grid;
+          gap: 10px;
+      }
+
+      .panel {
+          display: none;
+      }
+
+      .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+
+      .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-props:checked ~ .panels .panel-props {
+          display: grid;
+      }
+
+      /* Colored notes for API error + info */
+      .note {
+          padding: 12px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+      }
+
+      .note.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+          color: #ffd1d4;
+      }
+
+      .note.info {
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+          color: #d6e8ff;
+      }
+
+      .note.ok {
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: var(--ok-bg);
+          color: var(--fg);
+      }
+
+      .note-title {
+          font-weight: 600;
+          margin-bottom: 6px;
+      }
+
+      .note-body {
+          white-space: normal;
+      }
+
+      /* Story error cards */
+      .ex {
+          padding: 10px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          background: #0f131b;
+      }
+
+      .ex.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      .status-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          display: inline-block;
+      }
+
+      .dot-ok {
+          background: var(--ok);
+      }
+
+      .dot-err {
+          background: var(--err);
+      }
+
+      .ex-name {
+          font-weight: 600;
+      }
+
+      /* Error groups (visible in errors filter) */
+      .error-groups {
+          display: none;
+          margin-bottom: 16px;
+      }
+
+      .group {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          overflow: hidden;
+      }
+
+      .group + .group {
+          margin-top: 12px;
+      }
+
+      .group-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
+          cursor: pointer;
+          border-bottom: 1px solid var(--border);
+      }
+
+      .group-header:hover {
+          background: #141722;
+      }
+
+      .group-title {
+          font-weight: 600;
+          flex: 1;
+      }
+
+      .group-count {
+          font-size: 12px;
+          color: var(--muted);
+      }
+
+      .group-cards {
+          display: none;
+          padding: 12px;
+      }
+
+      .group .card {
+          margin: 12px 0;
+      }
+
+      .group .card:first-child {
+          margin-top: 0;
+      }
+
+      .group .card:last-child {
+          margin-bottom: 0;
+      }
+
+      /* caret rotation */
+      .group-tg:checked + label .caret {
+          transform: rotate(90deg);
+      }
+
+      .caret {
+          transition: transform 0.15s ease;
+      }
+
+      /* toggle body */
+      .group-tg:checked ~ .group-cards {
+          display: block;
+      }
+
+      /* CSS-only filtering of cards via top pills */
+      #filter-errors:target ~ main .card:not(.has-error):not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-infos:target ~ main .card:not(.has-info) {
+          display: none;
+      }
+
+      #filter-story-errors:target ~ main .card:not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-story-warnings:target ~ main .card:not(.has-story-warning) {
+          display: none;
+      }
+
+      #filter-no-api:target ~ main .card:not(.missing-api) {
+          display: none;
+      }
+
+      #filter-doc-errors:target ~ main .card:not(.has-doc-error) {
+          display: none;
+      }
+
+      #filter-docs:target ~ main .card:has(> .tg-docs),
+      #filter-docs:target ~ main .card.is-doc {
+          display: block;
+      }
+
+      #filter-docs:target ~ main .card:not(:has(> .tg-docs)):not(.is-doc) {
+          display: none;
+      }
+
+      #filter-all:target ~ main .card {
+          display: block;
+      }
+
+      /* In errors view, hide standalone component-error cards in the regular grid (they will appear in groups) */
+      #filter-errors:target ~ main .grid .card.has-error {
+          display: none;
+      }
+
+      /* Show grouped section only in errors view */
+      #filter-errors:target ~ main .error-groups {
+          display: block;
+      }
+
+      /* Section titles */
+      .section-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: var(--muted);
+          margin: 24px 0 12px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--border);
+      }
+      .section-title:first-child {
+          margin-top: 0;
+      }
+
+      /* When a toggle is checked, show the corresponding panel */
+      .card > .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+      
+      .card > .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+      }
+      
+      .card > .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+      }
+
+      .card > .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+      }
+
+      .card > .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+      }
+
+      .card > .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+      }
+
+      /* Add vertical spacing around panels only when any panel is visible */
+      .card > .tg-err:checked ~ .panels,
+      .card > .tg-info:checked ~ .panels,
+      .card > .tg-stories:checked ~ .panels,
+      .card > .tg-docs:checked ~ .panels,
+      .card > .tg-subcomponents:checked ~ .panels,
+      .card > .tg-content:checked ~ .panels,
+      .card > .tg-props:checked ~ .panels {
+          margin: 10px 0;
+      }
+
+      /* Optional: a subtle 1px ring on the active badge, using :has() if available */
+      @supports selector(.card:has(.tg-err:checked)) {
+          .card:has(.tg-err:checked) label[for$='-err'],
+          .card:has(.tg-info:checked) label[for$='-info'],
+          .card:has(.tg-stories:checked) label[for$='-stories'],
+          .card:has(.tg-docs:checked) label[for$='-docs'],
+          .card:has(.tg-subcomponents:checked) label[for$='-subcomponents'],
+          .card:has(.tg-content:checked) label[for$='-content'],
+          .card:has(.tg-props:checked) label[for$='-props'] {
+              box-shadow: 0 0 0 1px currentColor;
+              border-color: currentColor;
+          }
+      }
+
+      /* Wrap long lines in code blocks at ~120 characters */
+      pre, code {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      }
+      pre {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          overflow-x: auto; /* fallback for extremely long tokens */
+          margin: 8px 0 0;
+      }
+      pre > code {
+          display: block;
+          white-space: inherit;
+          overflow-wrap: inherit;
+          word-break: inherit;
+          inline-size: min(100%, 120ch);
+      }
+
+      /* MDX content container for docs */
+      .mdx-content {
+          background: #0f131b;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          padding: 12px;
+          max-height: 400px;
+          overflow-y: auto;
+          margin-top: 8px;
+      }
+  </style>
+</head>
+<body>
+<!-- Hidden targets for the top-level filters -->
+<span id="filter-all"></span>
+<span id="filter-errors"></span>
+<span id="filter-infos"></span>
+<span id="filter-story-errors"></span>
+<span id="filter-story-warnings"></span>
+<span id="filter-no-api"></span>
+<span id="filter-doc-errors"></span>
+<span id="filter-docs"></span>
+<header>
+  <div class="wrap">
+    <h1>Manifest Debugger</h1>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><span class="filter-pill ok" aria-disabled="true">7 components ok</span><span class="filter-pill ok" aria-disabled="true">34 stories ok</span></div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="note ok" style="margin-bottom: 16px;">
+              Using <code>react-component-meta</code>. Generation took <strong>1.2s</strong>.
+            </div>
+    <h2 class="section-title">Components</h2>
+    <div class="grid" role="list">
+      
+<article
+  id="primitives-button"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Button">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Button</h2>
+      <div class="badges">
+        <label for="c-0-primitives-button-props" class="badge ok as-toggle">7 prop types</label>
+        
+        <label for="c-0-primitives-button-stories" class="badge ok as-toggle">8 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/Button/Button.stories.tsx">primitives-button · ./src/ui/Button/Button.stories.tsx</div>
+    
+    <div class="hint">The site&#39;s primary action. The `ai` variant is an accented outline used for
+the Job Analyzer call-to-action. Theming comes entirely from design tokens,
+so it adapts to light and dark scenes automatically.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-0-primitives-button-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-0-primitives-button-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">7 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\Button\Button.tsx::Button</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: Element
+
+class?: string
+
+disabled?: boolean | undefined
+
+/**
+ * When set, the button renders as an `&lt;a&gt;` (for downloads, external links).
+ */
+href?: string
+
+size?: &quot;sm&quot; | &quot;md&quot;
+
+type?: &quot;button&quot; | &quot;submit&quot; | &quot;reset&quot;
+
+variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from "./Button";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Primary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Primary = () =&gt; &lt;Button variant=&quot;primary&quot; size=&quot;md&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Ghost</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Ghost = () =&gt; &lt;Button variant=&quot;ghost&quot; size=&quot;md&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">AI</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const AI = () =&gt; &lt;Button variant=&quot;ai&quot; size=&quot;md&quot;&gt;Job Analyzer&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Small</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Small = () =&gt; &lt;Button variant=&quot;primary&quot; size=&quot;sm&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Disabled = () =&gt; &lt;Button variant=&quot;primary&quot; size=&quot;md&quot; disabled&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">As Link</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Renders as an `&lt;a&gt;` when `href` is set — used for the résumé download.</div>
+              <pre><code>const AsLink = () =&gt; &lt;Button variant=&quot;ghost&quot; size=&quot;md&quot; href=&quot;#&quot;&gt;Download résumé ↓&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">As Link Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">A disabled link keeps its href but reports `aria-disabled`.</div>
+              <pre><code>const AsLinkDisabled = () =&gt; &lt;Button variant=&quot;ghost&quot; size=&quot;md&quot; href=&quot;#&quot; disabled&gt;Download résumé ↓&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">All States</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Every variant at both sizes, enabled and disabled, side by side.</div>
+              <pre><code>const AllStates = () =&gt; (
+  &lt;div style=&quot;display: grid; gap: 1rem;&quot;&gt;
+    {([&#39;primary&#39;, &#39;ghost&#39;, &#39;ai&#39;] as const).map((variant) =&gt; (
+      &lt;div style=&quot;display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;&quot;&gt;
+        &lt;Button variant={variant}&gt;{variant}&lt;/Button&gt;
+        &lt;Button variant={variant} size=&quot;sm&quot;&gt;
+          {variant} sm
+        &lt;/Button&gt;
+        &lt;Button variant={variant} disabled&gt;
+          {variant} disabled
+        &lt;/Button&gt;
+        &lt;Button variant={variant} href=&quot;#&quot;&gt;
+          {variant} link
+        &lt;/Button&gt;
+      &lt;/div&gt;
+    ))}
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="primitives-card"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Card">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Card</h2>
+      <div class="badges">
+        <label for="c-1-primitives-card-props" class="badge ok as-toggle">6 prop types</label>
+        
+        <label for="c-1-primitives-card-stories" class="badge ok as-toggle">5 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/Card/Card.stories.tsx">primitives-card · ./src/ui/Card/Card.stories.tsx</div>
+    
+    <div class="hint">Surface container themed by tokens (so it inverts cleanly in dark scenes).
+Optional `header`/`footer` slots; everything else goes in the body.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-1-primitives-card-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-1-primitives-card-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">6 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\Card\Card.tsx::Card</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>/**
+ * Underlying element — `article` for project/experience cards, `div` otherwise.
+ */
+as?: &quot;div&quot; | &quot;article&quot; | &quot;section&quot; | &quot;li&quot;
+
+children?: Element
+
+class?: string
+
+footer?: Element
+
+/**
+ * Optional header / footer regions; body is `children`.
+ */
+header?: Element
+
+/**
+ * Adds hover lift + pointer affordance (clickable cards).
+ */
+interactive?: boolean | undefined</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Card } from "./Card";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Basic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Basic = () =&gt; &lt;Card interactive={false}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
+              in dark scenes.
+            &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Interactive</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Interactive = () =&gt; &lt;Card interactive&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
+              in dark scenes.
+            &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">With Header And Footer</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">With header + footer slots — the shape used by project / experience cards.</div>
+              <pre><code>const WithHeaderAndFooter = () =&gt; &lt;Card
+    interactive={false}
+    as=&quot;article&quot;
+    header={&lt;span&gt;Enterprise Operations Copilot&lt;/span&gt;}
+    footer={(&lt;div style=&quot;display: flex; gap: 0.5rem;&quot;&gt;
+      &lt;Tag&gt;Java&lt;/Tag&gt;
+      &lt;Tag&gt;AWS&lt;/Tag&gt;
+      &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;
+    &lt;/div&gt;)}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;Natural-language operations over fragmented enterprise data.&lt;/p&gt;)&lt;/Card&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Header Only</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Header slot only, no footer.</div>
+              <pre><code>const HeaderOnly = () =&gt; &lt;Card interactive={false} as=&quot;section&quot; header={&lt;span&gt;Header only&lt;/span&gt;}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
+              in dark scenes.
+            &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Interactive With Slots</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">A clickable project card: interactive, with header and footer.</div>
+              <pre><code>const InteractiveWithSlots = () =&gt; &lt;Card
+    interactive
+    as=&quot;article&quot;
+    header={&lt;span&gt;Spec-Driven Development Harness&lt;/span&gt;}
+    footer={(&lt;div style=&quot;display: flex; gap: 0.5rem;&quot;&gt;
+      &lt;Tag&gt;TypeScript&lt;/Tag&gt;
+      &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;
+    &lt;/div&gt;)}&gt;&lt;p style=&quot;margin: 0;&quot;&gt;Hover to see the lift affordance.&lt;/p&gt;&lt;/Card&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="primitives-dialog"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Dialog">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Dialog</h2>
+      <div class="badges">
+        <label for="c-2-primitives-dialog-props" class="badge ok as-toggle">6 prop types</label>
+        
+        <label for="c-2-primitives-dialog-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/Dialog/Dialog.stories.tsx">primitives-dialog · ./src/ui/Dialog/Dialog.stories.tsx</div>
+    
+    <div class="hint">Accessible modal dialog: `role=&quot;dialog&quot;` + `aria-modal`, Escape to close,
+focus moves in on open and is restored to the trigger on close, Tab is
+trapped inside, and background scroll is locked.
+
+Rendered inline as a fixed-position overlay (no portal) so the design tokens
+and shadow-root styles always apply.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-2-primitives-dialog-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-2-primitives-dialog-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">6 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\Dialog\Dialog.tsx::Dialog</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: Element
+
+class?: string
+
+/**
+ * Close when the backdrop is clicked (default true).
+ */
+closeOnBackdrop?: boolean | undefined
+
+onClose: () =&gt; void
+
+open: boolean
+
+/**
+ * Accessible name; wired to the dialog via aria-labelledby.
+ */
+title?: string</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Dialog } from "./Dialog";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Open it, then try: Escape to close, Tab to cycle focus inside, click the
+backdrop to dismiss. Focus returns to the trigger on close.</div>
+              <pre><code>const Default = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open dialog&lt;/Button&gt;
+      &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)} title=&quot;Spec-Driven Development Harness&quot;&gt;
+        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;
+          A company harness that scales AI-assisted development across an organization.
+          Focus is trapped here, Escape closes, and focus returns to the button.
+        &lt;/p&gt;
+        &lt;div style=&quot;display: flex; gap: 0.6rem; justify-content: flex-end;&quot;&gt;
+          &lt;Button variant=&quot;ghost&quot; onClick={() =&gt; setOpen(false)}&gt;
+            Cancel
+          &lt;/Button&gt;
+          &lt;Button onClick={() =&gt; setOpen(false)}&gt;Got it&lt;/Button&gt;
+        &lt;/div&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+};</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Starts open, so the open state shows without clicking (useful in previews).</div>
+              <pre><code>const Open = () =&gt; {
+  const [open, setOpen] = createSignal(true);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Reopen dialog&lt;/Button&gt;
+      &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)} title=&quot;Dialog title&quot;&gt;
+        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;Open on load.&lt;/p&gt;
+        &lt;Button onClick={() =&gt; setOpen(false)}&gt;Close&lt;/Button&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+};</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">No Title</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">No `title`: no heading is rendered and `aria-labelledby` is omitted.</div>
+              <pre><code>const NoTitle = () =&gt; {
+  const [open, setOpen] = createSignal(true);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open untitled dialog&lt;/Button&gt;
+      &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)}&gt;
+        &lt;p style=&quot;margin: 0 0 1.25rem;&quot;&gt;
+          A dialog without a title heading.
+        &lt;/p&gt;
+        &lt;Button onClick={() =&gt; setOpen(false)}&gt;Close&lt;/Button&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+};</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Backdrop Locked</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">`closeOnBackdrop={false}`: clicking outside does nothing; use Escape or the button.</div>
+              <pre><code>const BackdropLocked = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open locked dialog&lt;/Button&gt;
+      &lt;Dialog
+        open={open()}
+        onClose={() =&gt; setOpen(false)}
+        title=&quot;Confirm before leaving&quot;
+        closeOnBackdrop={false}
+      &gt;
+        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;
+          Backdrop clicks are ignored here.
+        &lt;/p&gt;
+        &lt;Button onClick={() =&gt; setOpen(false)}&gt;Done&lt;/Button&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+};</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="ai-reasoningtrace"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="ReasoningTrace">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> ReasoningTrace</h2>
+      <div class="badges">
+        <label for="c-3-ai-reasoningtrace-props" class="badge ok as-toggle">3 prop types</label>
+        
+        <label for="c-3-ai-reasoningtrace-stories" class="badge ok as-toggle">6 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/ReasoningTrace/ReasoningTrace.stories.tsx">ai-reasoningtrace · ./src/ui/ReasoningTrace/ReasoningTrace.stories.tsx</div>
+    
+    <div class="hint">A live &quot;thinking&quot; / agent-step timeline: a vertical trace whose steps move
+through pending → active → done (or error). Extracted from the site&#39;s Fit
+Analyzer and generalized so it can narrate any agent run or tool sequence.
+
+Accessibility: rendered as an ordered list with `aria-live=&quot;polite&quot;` so
+progress is announced, the active step carries `aria-current=&quot;step&quot;`, and
+done/error states have screen-reader-only text since the dot color is the
+only visual cue.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-3-ai-reasoningtrace-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-3-ai-reasoningtrace-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">3 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\ReasoningTrace\ReasoningTrace.tsx::ReasoningTrace</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>class?: string
+
+/**
+ * Accessible name for the list of steps.
+ */
+label?: string
+
+steps: ReasoningStep[]</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { ReasoningTrace } from "./ReasoningTrace";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Mixed States</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">A snapshot mid-run: two steps done, one running, one queued.</div>
+              <pre><code>const MixedStates = () =&gt; &lt;ReasoningTrace
+    label=&quot;Fit analysis&quot;
+    steps={[
+      { label: &#39;Reading the role&#39;, status: &#39;done&#39;, detail: &#39;Parsed 14 requirements&#39; },
+      { label: &#39;Mapping requirements to evidence&#39;, status: &#39;done&#39;, detail: &#39;9 projects matched&#39; },
+      { label: &#39;Scoring fit &amp; finding gaps&#39;, status: &#39;active&#39; },
+      { label: &#39;Drafting the summary&#39;, status: &#39;pending&#39; },
+    ]} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">With Error</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Error state — a failed step surfaces honestly instead of silently stalling.</div>
+              <pre><code>const WithError = () =&gt; &lt;ReasoningTrace
+    label=&quot;Agent run&quot;
+    steps={[
+      { label: &#39;Fetching corpus&#39;, status: &#39;done&#39; },
+      { label: &#39;Calling the model&#39;, status: &#39;error&#39;, detail: &#39;rate limited — retrying&#39; },
+      { label: &#39;Scoring&#39;, status: &#39;pending&#39; },
+    ]} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Live</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Live run — steps advance automatically, the way the Fit Analyzer drives it.</div>
+              <pre><code>const Live = () =&gt; {
+  const [n, setN] = createSignal(0);
+  const id = setInterval(() =&gt; setN((v) =&gt; (v + 1) % (LABELS.length + 2)), 850);
+  onCleanup(() =&gt; clearInterval(id));
+
+  const steps = (): ReasoningStep[] =&gt;
+    LABELS.map((label, i) =&gt; ({
+      label,
+      status: (i &lt; n() ? &#39;done&#39; : i === n() ? &#39;active&#39; : &#39;pending&#39;) as ReasoningStatus,
+    }));
+
+  return &lt;ReasoningTrace steps={steps()} label=&quot;Analyzing fit&quot; /&gt;;
+};</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">All Pending</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Before a run starts: every step queued.</div>
+              <pre><code>const AllPending = () =&gt; &lt;ReasoningTrace
+    label=&quot;Queued run&quot;
+    steps={LABELS.map((label) =&gt; ({ label, status: &#39;pending&#39; as ReasoningStatus }))} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">All Done</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">A finished run: every step done, with details.</div>
+              <pre><code>const AllDone = () =&gt; &lt;ReasoningTrace
+    label=&quot;Finished run&quot;
+    steps={LABELS.map((label, i) =&gt; ({
+      label,
+      status: &#39;done&#39; as ReasoningStatus,
+      detail: i === LABELS.length - 1 ? &#39;Score 82, Strong&#39; : undefined,
+    }))} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">No steps: renders an empty, still-labelled list.</div>
+              <pre><code>const Empty = () =&gt; &lt;ReasoningTrace label=&quot;Nothing to show&quot; steps={[]} /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="helpers-skiplink"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="SkipLink">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> SkipLink</h2>
+      <div class="badges">
+        <label for="c-4-helpers-skiplink-props" class="badge ok as-toggle">2 prop types</label>
+        
+        <label for="c-4-helpers-skiplink-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/SkipLink/SkipLink.stories.tsx">helpers-skiplink · ./src/ui/SkipLink/SkipLink.stories.tsx</div>
+    
+    <div class="hint">Keyboard-only &quot;skip to content&quot; link. Hidden until focused, then appears at
+the top-left so keyboard users can jump past the nav. Place it as the first
+focusable element on the page.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-4-helpers-skiplink-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-4-helpers-skiplink-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">2 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\SkipLink\SkipLink.tsx::SkipLink</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: Element
+
+/**
+ * Target anchor — defaults to &quot;#main&quot;.
+ */
+href?: string</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { SkipLink } from "./SkipLink";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Press Tab to reveal the link (it&#39;s hidden until focused).</div>
+              <pre><code>const Default = () =&gt; (
+  &lt;div style=&quot;position: relative; height: 120px;&quot;&gt;
+    &lt;SkipLink href=&quot;#main&quot; /&gt;
+    &lt;p style=&quot;color: var(--muted);&quot;&gt;Press Tab — the skip link slides in at the top-left.&lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Custom Label</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Custom target and label. Press Tab to reveal it.</div>
+              <pre><code>const CustomLabel = () =&gt; (
+  &lt;div style=&quot;position: relative; height: 120px;&quot;&gt;
+    &lt;SkipLink href=&quot;#projects&quot;&gt;Skip to projects&lt;/SkipLink&gt;
+    &lt;p style=&quot;color: var(--muted);&quot;&gt;Press Tab: this one jumps to #projects.&lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="primitives-tag"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Tag">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Tag</h2>
+      <div class="badges">
+        <label for="c-5-primitives-tag-props" class="badge ok as-toggle">4 prop types</label>
+        
+        <label for="c-5-primitives-tag-stories" class="badge ok as-toggle">7 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/Tag/Tag.stories.tsx">primitives-tag · ./src/ui/Tag/Tag.stories.tsx</div>
+    
+    <div class="hint">A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`
+is supplied (discipline filters). The `ai` variant is an accented outline.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-5-primitives-tag-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-5-primitives-tag-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">4 prop types</span>
+            </div>
+            <pre><code>Component: src\ui\Tag\Tag.tsx::Tag</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: Element
+
+class?: string
+
+/**
+ * When provided, the Tag becomes an interactive toggle (`&lt;button&gt;` with
+ * `aria-pressed`) — the project filter pills. When omitted it renders as a
+ * static chip (`&lt;span&gt;`) — e.g. skill tags.
+ */
+pressed?: boolean | undefined
+
+variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Tag } from "./Tag";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Static</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Static chip — used for skill tags (Java, AWS, …).</div>
+              <pre><code>const Static = () =&gt; &lt;Tag&gt;Backend&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Filter</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Interactive toggle — the discipline filter pills.</div>
+              <pre><code>const Filter = () =&gt; &lt;Tag pressed={false}&gt;Frontend&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Filter Selected</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const FilterSelected = () =&gt; &lt;Tag pressed&gt;Frontend&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">AI</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">The ✦ AI variant — gradient border + glow to draw the click.</div>
+              <pre><code>const AI = () =&gt; &lt;Tag variant=&quot;ai&quot; pressed={false}&gt;AI&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">AI Selected</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const AISelected = () =&gt; &lt;Tag variant=&quot;ai&quot; pressed&gt;AI&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">AI Static</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">The AI variant as a static chip (no `pressed`, renders a `&lt;span&gt;`).</div>
+              <pre><code>const AIStatic = () =&gt; &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">All States</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">Every variant in each mode: static, filter off, filter on.</div>
+              <pre><code>const AllStates = () =&gt; (
+  &lt;div style=&quot;display: grid; gap: 0.75rem;&quot;&gt;
+    {([&#39;default&#39;, &#39;ai&#39;] as const).map((variant) =&gt; (
+      &lt;div style=&quot;display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;&quot;&gt;
+        &lt;Tag variant={variant}&gt;{variant} static&lt;/Tag&gt;
+        &lt;Tag variant={variant} pressed={false}&gt;
+          {variant} filter
+        &lt;/Tag&gt;
+        &lt;Tag variant={variant} pressed&gt;
+          {variant} selected
+        &lt;/Tag&gt;
+      &lt;/div&gt;
+    ))}
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="helpers-visuallyhidden"
+  class="card 
+  no-error
+  no-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="VisuallyHidden">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> VisuallyHidden</h2>
+      <div class="badges">
+        <label for="c-6-helpers-visuallyhidden-props" class="badge ok as-toggle">1 prop type</label>
+        
+        <label for="c-6-helpers-visuallyhidden-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/ui/VisuallyHidden/VisuallyHidden.stories.tsx">helpers-visuallyhidden · ./src/ui/VisuallyHidden/VisuallyHidden.stories.tsx</div>
+    
+    <div class="hint">Hides content visually while keeping it available to screen readers — for
+labels, status messages, and extra context that sighted users get from
+layout but assistive tech doesn&#39;t.</div>
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  
+  <input id="c-6-helpers-visuallyhidden-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-6-helpers-visuallyhidden-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">1 prop type</span>
+            </div>
+            <pre><code>Component: src\ui\VisuallyHidden\VisuallyHidden.tsx::VisuallyHidden</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: Element</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { VisuallyHidden } from "./VisuallyHidden";</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">The hidden text is read by screen readers but takes no visual space — inspect
+the DOM or use a screen reader to confirm. Here it gives an icon button an
+accessible name.</div>
+              <pre><code>const Default = () =&gt; (
+  &lt;button type=&quot;button&quot; style=&quot;font-size: 1.2rem; padding: 0.5rem 0.7rem;&quot;&gt;
+    ✦&lt;VisuallyHidden&gt;Run the AI job analyzer&lt;/VisuallyHidden&gt;
+  &lt;/button&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Status Text</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              <div class="hint">A status message announced to screen readers next to visible text.</div>
+              <pre><code>const StatusText = () =&gt; (
+  &lt;p style=&quot;margin: 0;&quot;&gt;
+    Results: 9 projects
+    &lt;VisuallyHidden&gt; matched the role you pasted&lt;/VisuallyHidden&gt;
+  &lt;/p&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+    </div>
+    
+    
+    
+  </div>
+</main>
+</body>
+</html>  

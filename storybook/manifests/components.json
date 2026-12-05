@@ -1,0 +1,640 @@
+{
+  "v": 0,
+  "components": {
+    "primitives-button": {
+      "id": "primitives-button",
+      "name": "Button",
+      "path": "./src/ui/Button/Button.stories.tsx",
+      "stories": [
+        {
+          "id": "primitives-button--primary",
+          "name": "Primary",
+          "snippet": "const Primary = () => <Button variant=\"primary\" size=\"md\">Button</Button>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-button--ghost",
+          "name": "Ghost",
+          "snippet": "const Ghost = () => <Button variant=\"ghost\" size=\"md\">Button</Button>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-button--ai",
+          "name": "AI",
+          "snippet": "const AI = () => <Button variant=\"ai\" size=\"md\">Job Analyzer</Button>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-button--small",
+          "name": "Small",
+          "snippet": "const Small = () => <Button variant=\"primary\" size=\"sm\">Button</Button>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-button--disabled",
+          "name": "Disabled",
+          "snippet": "const Disabled = () => <Button variant=\"primary\" size=\"md\" disabled>Button</Button>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-button--as-link",
+          "name": "As Link",
+          "snippet": "const AsLink = () => <Button variant=\"ghost\" size=\"md\" href=\"#\">Download résumé ↓</Button>;",
+          "description": "Renders as an `<a>` when `href` is set — used for the résumé download."
+        },
+        {
+          "id": "primitives-button--as-link-disabled",
+          "name": "As Link Disabled",
+          "snippet": "const AsLinkDisabled = () => <Button variant=\"ghost\" size=\"md\" href=\"#\" disabled>Download résumé ↓</Button>;",
+          "description": "A disabled link keeps its href but reports `aria-disabled`."
+        },
+        {
+          "id": "primitives-button--all-states",
+          "name": "All States",
+          "snippet": "const AllStates = () => (\r\n  <div style=\"display: grid; gap: 1rem;\">\r\n    {(['primary', 'ghost', 'ai'] as const).map((variant) => (\r\n      <div style=\"display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;\">\r\n        <Button variant={variant}>{variant}</Button>\r\n        <Button variant={variant} size=\"sm\">\r\n          {variant} sm\r\n        </Button>\r\n        <Button variant={variant} disabled>\r\n          {variant} disabled\r\n        </Button>\r\n        <Button variant={variant} href=\"#\">\r\n          {variant} link\r\n        </Button>\r\n      </div>\r\n    ))}\r\n  </div>\r\n);",
+          "description": "Every variant at both sizes, enabled and disabled, side by side."
+        }
+      ],
+      "import": "import { Button } from \"./Button\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "The site's primary action. The `ai` variant is an accented outline used for\r\nthe Job Analyzer call-to-action. Theming comes entirely from design tokens,\r\nso it adapts to light and dark scenes automatically.",
+      "reactComponentMeta": {
+        "displayName": "Button",
+        "exportName": "Button",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\Button\\Button.tsx",
+        "description": "The site's primary action. The `ai` variant is an accented outline used for\r\nthe Job Analyzer call-to-action. Theming comes entirely from design tokens,\r\nso it adapts to light and dark scenes automatically.",
+        "props": {
+          "variant": {
+            "name": "variant",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"primary\" | \"ghost\" | \"ai\"",
+              "value": [
+                {
+                  "value": "\"primary\""
+                },
+                {
+                  "value": "\"ghost\""
+                },
+                {
+                  "value": "\"ai\""
+                }
+              ]
+            }
+          },
+          "size": {
+            "name": "size",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"sm\" | \"md\"",
+              "value": [
+                {
+                  "value": "\"sm\""
+                },
+                {
+                  "value": "\"md\""
+                }
+              ]
+            }
+          },
+          "href": {
+            "name": "href",
+            "description": "When set, the button renders as an `<a>` (for downloads, external links).",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "type": {
+            "name": "type",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"button\" | \"submit\" | \"reset\"",
+              "value": [
+                {
+                  "value": "\"button\""
+                },
+                {
+                  "value": "\"submit\""
+                },
+                {
+                  "value": "\"reset\""
+                }
+              ]
+            }
+          },
+          "disabled": {
+            "name": "disabled",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
+            }
+          },
+          "class": {
+            "name": "class",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    },
+    "primitives-card": {
+      "id": "primitives-card",
+      "name": "Card",
+      "path": "./src/ui/Card/Card.stories.tsx",
+      "stories": [
+        {
+          "id": "primitives-card--basic",
+          "name": "Basic",
+          "snippet": "const Basic = () => <Card interactive={false}>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-card--interactive",
+          "name": "Interactive",
+          "snippet": "const Interactive = () => <Card interactive>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-card--with-header-and-footer",
+          "name": "With Header And Footer",
+          "snippet": "const WithHeaderAndFooter = () => <Card\r\n    interactive={false}\r\n    as=\"article\"\r\n    header={<span>Enterprise Operations Copilot</span>}\r\n    footer={(<div style=\"display: flex; gap: 0.5rem;\">\r\n      <Tag>Java</Tag>\r\n      <Tag>AWS</Tag>\r\n      <Tag variant=\"ai\">AI</Tag>\r\n    </div>)}>(<p style=\"margin: 0;\">Natural-language operations over fragmented enterprise data.</p>)</Card>;",
+          "description": "With header + footer slots — the shape used by project / experience cards."
+        },
+        {
+          "id": "primitives-card--header-only",
+          "name": "Header Only",
+          "snippet": "const HeaderOnly = () => <Card interactive={false} as=\"section\" header={<span>Header only</span>}>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
+          "description": "Header slot only, no footer."
+        },
+        {
+          "id": "primitives-card--interactive-with-slots",
+          "name": "Interactive With Slots",
+          "snippet": "const InteractiveWithSlots = () => <Card\r\n    interactive\r\n    as=\"article\"\r\n    header={<span>Spec-Driven Development Harness</span>}\r\n    footer={(<div style=\"display: flex; gap: 0.5rem;\">\r\n      <Tag>TypeScript</Tag>\r\n      <Tag variant=\"ai\">AI</Tag>\r\n    </div>)}><p style=\"margin: 0;\">Hover to see the lift affordance.</p></Card>;",
+          "description": "A clickable project card: interactive, with header and footer."
+        }
+      ],
+      "import": "import { Card } from \"./Card\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "Surface container themed by tokens (so it inverts cleanly in dark scenes).\r\nOptional `header`/`footer` slots; everything else goes in the body.",
+      "reactComponentMeta": {
+        "displayName": "Card",
+        "exportName": "Card",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\Card\\Card.tsx",
+        "description": "Surface container themed by tokens (so it inverts cleanly in dark scenes).\r\nOptional `header`/`footer` slots; everything else goes in the body.",
+        "props": {
+          "as": {
+            "name": "as",
+            "description": "Underlying element — `article` for project/experience cards, `div` otherwise.",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"div\" | \"article\" | \"section\" | \"li\"",
+              "value": [
+                {
+                  "value": "\"div\""
+                },
+                {
+                  "value": "\"article\""
+                },
+                {
+                  "value": "\"section\""
+                },
+                {
+                  "value": "\"li\""
+                }
+              ]
+            }
+          },
+          "interactive": {
+            "name": "interactive",
+            "description": "Adds hover lift + pointer affordance (clickable cards).",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
+            }
+          },
+          "header": {
+            "name": "header",
+            "description": "Optional header / footer regions; body is `children`.",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          },
+          "footer": {
+            "name": "footer",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          },
+          "class": {
+            "name": "class",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    },
+    "primitives-dialog": {
+      "id": "primitives-dialog",
+      "name": "Dialog",
+      "path": "./src/ui/Dialog/Dialog.stories.tsx",
+      "stories": [
+        {
+          "id": "primitives-dialog--default",
+          "name": "Default",
+          "snippet": "const Default = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Spec-Driven Development Harness\">\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">\r\n          A company harness that scales AI-assisted development across an organization.\r\n          Focus is trapped here, Escape closes, and focus returns to the button.\r\n        </p>\r\n        <div style=\"display: flex; gap: 0.6rem; justify-content: flex-end;\">\r\n          <Button variant=\"ghost\" onClick={() => setOpen(false)}>\r\n            Cancel\r\n          </Button>\r\n          <Button onClick={() => setOpen(false)}>Got it</Button>\r\n        </div>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "description": "Open it, then try: Escape to close, Tab to cycle focus inside, click the\r\nbackdrop to dismiss. Focus returns to the trigger on close."
+        },
+        {
+          "id": "primitives-dialog--open",
+          "name": "Open",
+          "snippet": "const Open = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Reopen dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Dialog title\">\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">Open on load.</p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "description": "Starts open, so the open state shows without clicking (useful in previews)."
+        },
+        {
+          "id": "primitives-dialog--no-title",
+          "name": "No Title",
+          "snippet": "const NoTitle = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open untitled dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)}>\r\n        <p style=\"margin: 0 0 1.25rem;\">\r\n          A dialog without a title heading.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "description": "No `title`: no heading is rendered and `aria-labelledby` is omitted."
+        },
+        {
+          "id": "primitives-dialog--backdrop-locked",
+          "name": "Backdrop Locked",
+          "snippet": "const BackdropLocked = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open locked dialog</Button>\r\n      <Dialog\r\n        open={open()}\r\n        onClose={() => setOpen(false)}\r\n        title=\"Confirm before leaving\"\r\n        closeOnBackdrop={false}\r\n      >\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">\r\n          Backdrop clicks are ignored here.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Done</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "description": "`closeOnBackdrop={false}`: clicking outside does nothing; use Escape or the button."
+        }
+      ],
+      "import": "import { Dialog } from \"./Dialog\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "Accessible modal dialog: `role=\"dialog\"` + `aria-modal`, Escape to close,\r\nfocus moves in on open and is restored to the trigger on close, Tab is\r\ntrapped inside, and background scroll is locked.\r\n\r\nRendered inline as a fixed-position overlay (no portal) so the design tokens\r\nand shadow-root styles always apply.",
+      "reactComponentMeta": {
+        "displayName": "Dialog",
+        "exportName": "Dialog",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\Dialog\\Dialog.tsx",
+        "description": "Accessible modal dialog: `role=\"dialog\"` + `aria-modal`, Escape to close,\r\nfocus moves in on open and is restored to the trigger on close, Tab is\r\ntrapped inside, and background scroll is locked.\r\n\r\nRendered inline as a fixed-position overlay (no portal) so the design tokens\r\nand shadow-root styles always apply.",
+        "props": {
+          "open": {
+            "name": "open",
+            "required": true,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean"
+            }
+          },
+          "onClose": {
+            "name": "onClose",
+            "required": true,
+            "type": {
+              "name": "() => void",
+              "raw": "() => void"
+            }
+          },
+          "title": {
+            "name": "title",
+            "description": "Accessible name; wired to the dialog via aria-labelledby.",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "closeOnBackdrop": {
+            "name": "closeOnBackdrop",
+            "description": "Close when the backdrop is clicked (default true).",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
+            }
+          },
+          "class": {
+            "name": "class",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    },
+    "ai-reasoningtrace": {
+      "id": "ai-reasoningtrace",
+      "name": "ReasoningTrace",
+      "path": "./src/ui/ReasoningTrace/ReasoningTrace.stories.tsx",
+      "stories": [
+        {
+          "id": "ai-reasoningtrace--mixed-states",
+          "name": "Mixed States",
+          "snippet": "const MixedStates = () => <ReasoningTrace\r\n    label=\"Fit analysis\"\r\n    steps={[\r\n      { label: 'Reading the role', status: 'done', detail: 'Parsed 14 requirements' },\r\n      { label: 'Mapping requirements to evidence', status: 'done', detail: '9 projects matched' },\r\n      { label: 'Scoring fit & finding gaps', status: 'active' },\r\n      { label: 'Drafting the summary', status: 'pending' },\r\n    ]} />;",
+          "description": "A snapshot mid-run: two steps done, one running, one queued."
+        },
+        {
+          "id": "ai-reasoningtrace--with-error",
+          "name": "With Error",
+          "snippet": "const WithError = () => <ReasoningTrace\r\n    label=\"Agent run\"\r\n    steps={[\r\n      { label: 'Fetching corpus', status: 'done' },\r\n      { label: 'Calling the model', status: 'error', detail: 'rate limited — retrying' },\r\n      { label: 'Scoring', status: 'pending' },\r\n    ]} />;",
+          "description": "Error state — a failed step surfaces honestly instead of silently stalling."
+        },
+        {
+          "id": "ai-reasoningtrace--live",
+          "name": "Live",
+          "snippet": "const Live = () => {\r\n  const [n, setN] = createSignal(0);\r\n  const id = setInterval(() => setN((v) => (v + 1) % (LABELS.length + 2)), 850);\r\n  onCleanup(() => clearInterval(id));\r\n\r\n  const steps = (): ReasoningStep[] =>\r\n    LABELS.map((label, i) => ({\r\n      label,\r\n      status: (i < n() ? 'done' : i === n() ? 'active' : 'pending') as ReasoningStatus,\r\n    }));\r\n\r\n  return <ReasoningTrace steps={steps()} label=\"Analyzing fit\" />;\r\n};",
+          "description": "Live run — steps advance automatically, the way the Fit Analyzer drives it."
+        },
+        {
+          "id": "ai-reasoningtrace--all-pending",
+          "name": "All Pending",
+          "snippet": "const AllPending = () => <ReasoningTrace\r\n    label=\"Queued run\"\r\n    steps={LABELS.map((label) => ({ label, status: 'pending' as ReasoningStatus }))} />;",
+          "description": "Before a run starts: every step queued."
+        },
+        {
+          "id": "ai-reasoningtrace--all-done",
+          "name": "All Done",
+          "snippet": "const AllDone = () => <ReasoningTrace\r\n    label=\"Finished run\"\r\n    steps={LABELS.map((label, i) => ({\r\n      label,\r\n      status: 'done' as ReasoningStatus,\r\n      detail: i === LABELS.length - 1 ? 'Score 82, Strong' : undefined,\r\n    }))} />;",
+          "description": "A finished run: every step done, with details."
+        },
+        {
+          "id": "ai-reasoningtrace--empty",
+          "name": "Empty",
+          "snippet": "const Empty = () => <ReasoningTrace label=\"Nothing to show\" steps={[]} />;",
+          "description": "No steps: renders an empty, still-labelled list."
+        }
+      ],
+      "import": "import { ReasoningTrace } from \"./ReasoningTrace\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "A live \"thinking\" / agent-step timeline: a vertical trace whose steps move\r\nthrough pending → active → done (or error). Extracted from the site's Fit\r\nAnalyzer and generalized so it can narrate any agent run or tool sequence.\r\n\r\nAccessibility: rendered as an ordered list with `aria-live=\"polite\"` so\r\nprogress is announced, the active step carries `aria-current=\"step\"`, and\r\ndone/error states have screen-reader-only text since the dot color is the\r\nonly visual cue.",
+      "reactComponentMeta": {
+        "displayName": "ReasoningTrace",
+        "exportName": "ReasoningTrace",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\ReasoningTrace\\ReasoningTrace.tsx",
+        "description": "A live \"thinking\" / agent-step timeline: a vertical trace whose steps move\r\nthrough pending → active → done (or error). Extracted from the site's Fit\r\nAnalyzer and generalized so it can narrate any agent run or tool sequence.\r\n\r\nAccessibility: rendered as an ordered list with `aria-live=\"polite\"` so\r\nprogress is announced, the active step carries `aria-current=\"step\"`, and\r\ndone/error states have screen-reader-only text since the dot color is the\r\nonly visual cue.",
+        "props": {
+          "steps": {
+            "name": "steps",
+            "required": true,
+            "type": {
+              "name": "array",
+              "raw": "ReasoningStep[]"
+            }
+          },
+          "label": {
+            "name": "label",
+            "description": "Accessible name for the list of steps.",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "class": {
+            "name": "class",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          }
+        }
+      }
+    },
+    "helpers-skiplink": {
+      "id": "helpers-skiplink",
+      "name": "SkipLink",
+      "path": "./src/ui/SkipLink/SkipLink.stories.tsx",
+      "stories": [
+        {
+          "id": "helpers-skiplink--default",
+          "name": "Default",
+          "snippet": "const Default = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#main\" />\r\n    <p style=\"color: var(--muted);\">Press Tab — the skip link slides in at the top-left.</p>\r\n  </div>\r\n);",
+          "description": "Press Tab to reveal the link (it's hidden until focused)."
+        },
+        {
+          "id": "helpers-skiplink--custom-label",
+          "name": "Custom Label",
+          "snippet": "const CustomLabel = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#projects\">Skip to projects</SkipLink>\r\n    <p style=\"color: var(--muted);\">Press Tab: this one jumps to #projects.</p>\r\n  </div>\r\n);",
+          "description": "Custom target and label. Press Tab to reveal it."
+        }
+      ],
+      "import": "import { SkipLink } from \"./SkipLink\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "Keyboard-only \"skip to content\" link. Hidden until focused, then appears at\r\nthe top-left so keyboard users can jump past the nav. Place it as the first\r\nfocusable element on the page.",
+      "reactComponentMeta": {
+        "displayName": "SkipLink",
+        "exportName": "SkipLink",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\SkipLink\\SkipLink.tsx",
+        "description": "Keyboard-only \"skip to content\" link. Hidden until focused, then appears at\r\nthe top-left so keyboard users can jump past the nav. Place it as the first\r\nfocusable element on the page.",
+        "props": {
+          "href": {
+            "name": "href",
+            "description": "Target anchor — defaults to \"#main\".",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    },
+    "primitives-tag": {
+      "id": "primitives-tag",
+      "name": "Tag",
+      "path": "./src/ui/Tag/Tag.stories.tsx",
+      "stories": [
+        {
+          "id": "primitives-tag--static",
+          "name": "Static",
+          "snippet": "const Static = () => <Tag>Backend</Tag>;",
+          "description": "Static chip — used for skill tags (Java, AWS, …)."
+        },
+        {
+          "id": "primitives-tag--filter",
+          "name": "Filter",
+          "snippet": "const Filter = () => <Tag pressed={false}>Frontend</Tag>;",
+          "description": "Interactive toggle — the discipline filter pills."
+        },
+        {
+          "id": "primitives-tag--filter-selected",
+          "name": "Filter Selected",
+          "snippet": "const FilterSelected = () => <Tag pressed>Frontend</Tag>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-tag--ai",
+          "name": "AI",
+          "snippet": "const AI = () => <Tag variant=\"ai\" pressed={false}>AI</Tag>;",
+          "description": "The ✦ AI variant — gradient border + glow to draw the click."
+        },
+        {
+          "id": "primitives-tag--ai-selected",
+          "name": "AI Selected",
+          "snippet": "const AISelected = () => <Tag variant=\"ai\" pressed>AI</Tag>;",
+          "description": ""
+        },
+        {
+          "id": "primitives-tag--ai-static",
+          "name": "AI Static",
+          "snippet": "const AIStatic = () => <Tag variant=\"ai\">AI</Tag>;",
+          "description": "The AI variant as a static chip (no `pressed`, renders a `<span>`)."
+        },
+        {
+          "id": "primitives-tag--all-states",
+          "name": "All States",
+          "snippet": "const AllStates = () => (\r\n  <div style=\"display: grid; gap: 0.75rem;\">\r\n    {(['default', 'ai'] as const).map((variant) => (\r\n      <div style=\"display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;\">\r\n        <Tag variant={variant}>{variant} static</Tag>\r\n        <Tag variant={variant} pressed={false}>\r\n          {variant} filter\r\n        </Tag>\r\n        <Tag variant={variant} pressed>\r\n          {variant} selected\r\n        </Tag>\r\n      </div>\r\n    ))}\r\n  </div>\r\n);",
+          "description": "Every variant in each mode: static, filter off, filter on."
+        }
+      ],
+      "import": "import { Tag } from \"./Tag\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`\r\nis supplied (discipline filters). The `ai` variant is an accented outline.",
+      "reactComponentMeta": {
+        "displayName": "Tag",
+        "exportName": "Tag",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\Tag\\Tag.tsx",
+        "description": "A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`\r\nis supplied (discipline filters). The `ai` variant is an accented outline.",
+        "props": {
+          "variant": {
+            "name": "variant",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"ai\" | \"default\"",
+              "value": [
+                {
+                  "value": "\"ai\""
+                },
+                {
+                  "value": "\"default\""
+                }
+              ]
+            }
+          },
+          "pressed": {
+            "name": "pressed",
+            "description": "When provided, the Tag becomes an interactive toggle (`<button>` with\r\n`aria-pressed`) — the project filter pills. When omitted it renders as a\r\nstatic chip (`<span>`) — e.g. skill tags.",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
+            }
+          },
+          "class": {
+            "name": "class",
+            "required": false,
+            "type": {
+              "name": "string",
+              "raw": "string"
+            }
+          },
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    },
+    "helpers-visuallyhidden": {
+      "id": "helpers-visuallyhidden",
+      "name": "VisuallyHidden",
+      "path": "./src/ui/VisuallyHidden/VisuallyHidden.stories.tsx",
+      "stories": [
+        {
+          "id": "helpers-visuallyhidden--default",
+          "name": "Default",
+          "snippet": "const Default = () => (\r\n  <button type=\"button\" style=\"font-size: 1.2rem; padding: 0.5rem 0.7rem;\">\r\n    ✦<VisuallyHidden>Run the AI job analyzer</VisuallyHidden>\r\n  </button>\r\n);",
+          "description": "The hidden text is read by screen readers but takes no visual space — inspect\r\nthe DOM or use a screen reader to confirm. Here it gives an icon button an\r\naccessible name."
+        },
+        {
+          "id": "helpers-visuallyhidden--status-text",
+          "name": "Status Text",
+          "snippet": "const StatusText = () => (\r\n  <p style=\"margin: 0;\">\r\n    Results: 9 projects\r\n    <VisuallyHidden> matched the role you pasted</VisuallyHidden>\r\n  </p>\r\n);",
+          "description": "A status message announced to screen readers next to visible text."
+        }
+      ],
+      "import": "import { VisuallyHidden } from \"./VisuallyHidden\";",
+      "jsDocTags": {},
+      "subcomponents": {},
+      "description": "Hides content visually while keeping it available to screen readers — for\r\nlabels, status messages, and extra context that sighted users get from\r\nlayout but assistive tech doesn't.",
+      "reactComponentMeta": {
+        "displayName": "VisuallyHidden",
+        "exportName": "VisuallyHidden",
+        "filePath": "D:\\projects\\solid-website\\src\\ui\\VisuallyHidden\\VisuallyHidden.tsx",
+        "description": "Hides content visually while keeping it available to screen readers — for\r\nlabels, status messages, and extra context that sighted users get from\r\nlayout but assistive tech doesn't.",
+        "props": {
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "Element",
+              "raw": "Element"
+            }
+          }
+        }
+      }
+    }
+  },
+  "meta": {
+    "docgen": "react-component-meta",
+    "durationMs": 1221,
+    "engine": "solid-component-meta"
+  }
+}
