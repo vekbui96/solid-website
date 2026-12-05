@@ -26,10 +26,10 @@
     "check:stories": "node scripts/check-stories.mjs"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "^10",
+    "@storybook/addon-a11y": "10.6.10",
     "playwright-core": "^1.65.1",
-    "storybook": "^10",
-    "storybook-solidjs-vite": "^10",
+    "storybook": "10.6.10",
+    "storybook-solidjs-vite": "10.7.4",
     "typescript": "^5",
     "vite": "^6"
   }
