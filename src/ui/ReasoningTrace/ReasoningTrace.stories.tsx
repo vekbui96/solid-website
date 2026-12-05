@@ -59,3 +59,26 @@ export const Live: Story = {
     return <ReasoningTrace steps={steps()} label="Analyzing fit" />;
   },
 };
+
+/** Before a run starts: every step queued. */
+export const AllPending: Story = {
+  args: {
+    label: 'Queued run',
+    steps: LABELS.map((label) => ({ label, status: 'pending' as ReasoningStatus })),
+  },
+};
+
+/** A finished run: every step done, with details. */
+export const AllDone: Story = {
+  args: {
+    label: 'Finished run',
+    steps: LABELS.map((label, i) => ({
+      label,
+      status: 'done' as ReasoningStatus,
+      detail: i === LABELS.length - 1 ? 'Score 82, Strong' : undefined,
+    })),
+  },
+};
+
+/** No steps: renders an empty, still-labelled list. */
+export const Empty: Story = { args: { label: 'Nothing to show', steps: [] } };

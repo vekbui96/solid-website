@@ -30,3 +30,31 @@ export const Disabled: Story = { args: { disabled: true } };
 export const AsLink: Story = {
   args: { href: '#', variant: 'ghost', children: 'Download résumé ↓' },
 };
+
+/** A disabled link keeps its href but reports `aria-disabled`. */
+export const AsLinkDisabled: Story = {
+  args: { href: '#', variant: 'ghost', disabled: true, children: 'Download résumé ↓' },
+};
+
+/** Every variant at both sizes, enabled and disabled, side by side. */
+export const AllStates: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <div style="display: grid; gap: 1rem;">
+      {(['primary', 'ghost', 'ai'] as const).map((variant) => (
+        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+          <Button variant={variant}>{variant}</Button>
+          <Button variant={variant} size="sm">
+            {variant} sm
+          </Button>
+          <Button variant={variant} disabled>
+            {variant} disabled
+          </Button>
+          <Button variant={variant} href="#">
+            {variant} link
+          </Button>
+        </div>
+      ))}
+    </div>
+  ),
+};

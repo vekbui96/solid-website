@@ -18,3 +18,13 @@ export const Default: Story = {
     </div>
   ),
 };
+
+/** Custom target and label. Press Tab to reveal it. */
+export const CustomLabel: Story = {
+  render: () => (
+    <div style="position: relative; height: 120px;">
+      <SkipLink href="#projects">Skip to projects</SkipLink>
+      <p style="color: var(--muted);">Press Tab: this one jumps to #projects.</p>
+    </div>
+  ),
+};

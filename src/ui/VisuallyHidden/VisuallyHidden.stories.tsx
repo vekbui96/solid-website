@@ -21,3 +21,13 @@ export const Default: Story = {
     </button>
   ),
 };
+
+/** A status message announced to screen readers next to visible text. */
+export const StatusText: Story = {
+  render: () => (
+    <p style="margin: 0;">
+      Results: 9 projects
+      <VisuallyHidden> matched the role you pasted</VisuallyHidden>
+    </p>
+  ),
+};

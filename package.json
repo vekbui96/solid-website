@@ -20,9 +20,10 @@
     "dev": "vite --host",
     "build": "vite build",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build",
+    "build-storybook": "node scripts/check-stories.mjs && storybook build",
     "build:all": "vite build && storybook build -o dist/storybook",
-    "deploy": "yarn build:all && gh-pages -d dist"
+    "deploy": "yarn build:all && gh-pages -d dist",
+    "check:stories": "node scripts/check-stories.mjs"
   },
   "devDependencies": {
     "@storybook/addon-a11y": "^10",

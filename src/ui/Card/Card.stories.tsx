@@ -44,3 +44,27 @@ export const WithHeaderAndFooter: Story = {
     ),
   },
 };
+
+/** Header slot only, no footer. */
+export const HeaderOnly: Story = {
+  args: {
+    as: 'section',
+    header: <span>Header only</span>,
+  },
+};
+
+/** A clickable project card: interactive, with header and footer. */
+export const InteractiveWithSlots: Story = {
+  args: {
+    as: 'article',
+    interactive: true,
+    header: <span>Spec-Driven Development Harness</span>,
+    children: <p style="margin: 0;">Hover to see the lift affordance.</p>,
+    footer: (
+      <div style="display: flex; gap: 0.5rem;">
+        <Tag>TypeScript</Tag>
+        <Tag variant="ai">AI</Tag>
+      </div>
+    ),
+  },
+};
