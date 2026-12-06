@@ -96,6 +96,7 @@ param(
 . "$PSScriptRoot\gate-rules.ps1"  # slots, specs, retry rule, precheck, session planning (pure functions)
 . "$PSScriptRoot\lessons.ps1"       # innovation/LESSONS.md: lessons from past failures (build headers, LOOP-LESSON -> PR)
 . "$PSScriptRoot\context-pack.ps1"  # the ops hub's context pack for a build (advisory; none = build as before)
+. "$PSScriptRoot\loop-controls.ps1" # Ve's Ops loop controls (on/off, automatic daily cap; kit)
 $script:ContextPacksDir = 'D:\hub\state\packs'
 $script:ContextPackOf = @{}   # build issue -> was a hub pack used (run data: compare turns and cost with and without)
 # $PSScriptRoot is empty in param() defaults under `powershell -File` on PS 5.1: resolve defaults here.
@@ -114,6 +115,22 @@ $TimeBudget = Get-RunTimeBudget -Requested $TimeoutMinutes -TaskLimitMinutes $ta
 $TimeoutMinutes = $TimeBudget.Minutes
 $Deadline = $RunStart.AddMinutes($TimeoutMinutes)
 Initialize-LoopDirs
+# ---- Ve's loop controls from Ops (D:\hub\state\loop-controls.json; kit loop-controls.ps1, Ve 2026-12-06) ----------
+# Off = no automatic start (the approval watcher, the daily schedule, the hub's dispatcher); capPerDay N = at most N
+# automatic starts a day (the hub's attribution rule). A manual run goes ahead with a warning; selftests and dry runs
+# are not affected. Checked before this run writes its run log, so a refused start is not counted as a run.
+$LoopControlsFile = 'D:\hub\state\loop-controls.json'
+$lcx = $null
+try {
+    $lcx = Get-LoopControlsContext -LoopName 'solid-website' -RunId $RunId -LogsDir (Join-Path $script:LoopHome 'logs') -TaskName "$(Get-Cfg 'tasks.loop' 'InnovationLoop')" -ControlsFile $LoopControlsFile
+    $lcExempt = @(@{ k = $SelfTest; w = 'selftest' }, @{ k = $DryRun; w = 'dry run' } | Where-Object { $_.k } | ForEach-Object { $_.w }) -join ', '
+    $LoopControls = Get-LoopControlsDecision -Controls $lcx.Controls -Automatic $lcx.Automatic -AutoStartsToday $lcx.AutoStartsToday -Exempt:([bool]$lcExempt) -ExemptWhy $lcExempt -StartedBy "$($lcx.Attribution.By)"
+} catch { $LoopControls = [pscustomobject]@{ Refuse = $false; Warn = "loop controls could not be checked ($($_.Exception.Message)): defaults in use (on, no Ops cap)"; Reason = 'check failed'; Line = 'loop controls: check failed, defaults in use' } }
+if ($LoopControls.Refuse) {
+    Write-Output (Write-LoopControlsSkip -LoopHome $script:LoopHome -RunId $RunId -Decision $LoopControls -Context $lcx)
+    Write-Output "LOOP-RESULT PAUSED $($LoopControls.Reason)"
+    exit 0
+}
 $script:LogFile = Join-Path $script:LoopHome "logs\run-$RunId.log"
 # The needs-Ve flag (gate-rules.ps1 Get-NeedsVeBlock): set on an uncertain deploy, cleared only by the owner
 $NeedsVePath = Join-Path $script:LoopHome "state\$($script:NeedsVeFileName)"
@@ -135,6 +152,9 @@ $cfgLine = @('build', 'propose' | ForEach-Object { $c = $Cfg[$_]; $m = "$($c.mod
 Write-Log "$title innovation loop run $RunId mode=$mode dryRun=$DryRun maxBuilds=$MaxBuilds scripts=$ScriptsDir"
 Write-Log "time: run budget $($TimeBudget.Reason); each build after the first needs $NextBuildMinMinutes min left"
 Write-Log "sessions: $cfgLine$(if ($Model) { "; -Model $Model overrides all" })"
+Write-Log $LoopControls.Line
+if ($lcx -and $lcx.Controls.Warning) { Write-Log "loop controls: $($lcx.Controls.Warning)" 'WARN' }
+if ($LoopControls.Warn) { Write-Log "loop controls: $($LoopControls.Warn)" 'WARN' }
 
 if ($SelfTest) {
     Write-Log "selftest: elevated=$(Test-IsElevated) (run this from a NORMAL PowerShell to prove the non-elevated trigger)"
@@ -885,6 +905,8 @@ $queue = $null; $finalQueue = $null; $res = $null
 $sessions = New-Object System.Collections.ArrayList
 $problems = New-Object System.Collections.ArrayList
 $runNotes = New-Object System.Collections.ArrayList
+if ($lcx -and $lcx.Controls.Warning) { [void]$runNotes.Add("LOOP CONTROLS: $($lcx.Controls.Warning)") }
+if ($LoopControls.Warn) { [void]$runNotes.Add("LOOP CONTROLS: $($LoopControls.Warn)") }
 $serverDeploy = 'none (this project has no server target)'; $serverWhy = ''
 $focus = ''
 try {
@@ -965,6 +987,7 @@ try {
         if ($script:DeploysPaused) { $sumLines += "- NEEDS VE: deploys paused ($($script:DeploysPaused)); clear it after checking production: $NeedsVeClear" }
         $sliceWaitLine = Format-SliceWaitLine $queue
         if ($sliceWaitLine) { $sumLines += "- $sliceWaitLine" }
+        foreach ($r in @($runNotes | Where-Object { "$_" -like 'LOOP CONTROLS:*' })) { $sumLines += "- $r" }
         $resLine = 'LOOP-RESULT: NOTHING-TO-DO'
         if ($pre.Hold) { $resLine += ' plan budget hold (no claude session)' }
         elseif ($deferred.Count -gt 0 -or -not $pbOk) { $resLine += " plan budget $($budget.Verdict) (Opus sessions deferred)" }

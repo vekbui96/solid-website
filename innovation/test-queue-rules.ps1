@@ -478,7 +478,7 @@ $builtT = @((D 1 'deployed'), (D 2 'deployed'), (D 3 'skipped'))
 Check ($rl -match "& \`$gv 'built' \| ForEach-Object \{ \`$_ \}") 'run-loop.ps1 unrolls the builds before counting drain progress'
 Check ($rl -match '\[ValidateRange\(1, 6\)\]\[int\]\$MaxBuilds = 4' -and $rl -match '\[int\]\$TimeoutMinutes = 360' -and $rl -match 'NextBuildMinMinutes = 100') 'run-loop.ps1 defaults: MaxBuilds 4, 360 min, 100 min for later builds'
 $it = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-task.ps1'))
-Check ($it -match "-Daily -At \`$At\s*\n(?:\s*#.*\n)?\s*\`$settings = New-ScheduledTaskSettingsSet @settingsCommon -ExecutionTimeLimit \(New-TimeSpan -Hours 7\)") 'install-task.ps1 gives the daily task 7 h (360-min run + reporting)'
+Check ($it -match "New-ScheduledTaskTrigger -Daily -At \`$At" -and $it -match "\`$settings = New-ScheduledTaskSettingsSet @settingsCommon -ExecutionTimeLimit \(New-TimeSpan -Hours 7\)") 'install-task.ps1 gives the daily task 7 h (360-min run + reporting)'
 
 # ---- the build model (2026-11-23: Sonnet by default, Opus only when needed) ---------------------------------------
 $bm = Get-BuildModelChoice -Labels @('loop:proposal', 'approved') -Config $cfg
@@ -960,6 +960,17 @@ Check ($mpT -match 'MERGE-PR AUTO-SCOPE' -and $mpT -match 'Get-AutoScopeVerdict'
 Check ($caT -match 'Get-AutoApprovalDecision' -and $caT -match "'auto'") 'check-approval decides auto approvals'
 Check ($lmT -match '\*\*Goal:\*\* G<1-4>' -and $lmT -match '\*\*Auto-class:\*\* docs \| tests \| copy \| small-fix \| none' -and $lmT -match '\*\*Files:\*\*' -and $lmT -match '\*\*Size:\*\* ~<N> lines' -and $lmT -match 'MERGE-PR AUTO-SCOPE') 'LOOP.md: proposal declaration lines and the AUTO-SCOPE stop'
 Check ($lmT -notmatch 'one of the 5 slots') 'LOOP.md says 3 slots'
+
+# ---- Ve's Ops loop controls (kit loop-controls.ps1; its own tests + the wiring here) -------------------------------
+$lcOut = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test-loop-controls.ps1') 2>&1 | ForEach-Object { "$_" })
+Check ($LASTEXITCODE -eq 0 -and ($lcOut[-1] -match '^TEST-LOOP-CONTROLS PASS')) "test-loop-controls.ps1 passes ($($lcOut | Select-Object -Last 3))"
+Check ($rlT -match [regex]::Escape(". `"`$PSScriptRoot\loop-controls.ps1`"") -and $rlT -match [regex]::Escape("'D:\hub\state\loop-controls.json'")) 'run-loop loads loop-controls.ps1 and names the hub''s loop-controls.json (the hub marks the loop covered by that)'
+Check ($rlT -match "Get-LoopControlsContext -LoopName 'solid-website'") 'run-loop reads the controls under the hub''s loop name (solid-website)'
+$iLc = $rlT.IndexOf('if ($LoopControls.Refuse)'); $iLog = $rlT.IndexOf('$script:LogFile = Join-Path $script:LoopHome "logs\run-$RunId.log"'); $iClaude = $rlT.IndexOf('Invoke-Session -Kind')
+Check ($iLc -gt 0 -and $iLc -lt $iLog -and $iLc -lt $iClaude) 'the controls are checked before the run log is written and before any claude session'
+Check ($rlT -match 'Write-LoopControlsSkip' -and $rlT -match 'LOOP-RESULT PAUSED') 'a refused start is recorded (run-paused log, skip state, LOOP-RESULT PAUSED)'
+Check ($rlT -match "runNotes\.Add\(`"LOOP CONTROLS: \`$\(\`$LoopControls\.Warn\)`"\)" -and $rlT -match "-like 'LOOP CONTROLS:\*'") 'a manual run while paused or capped carries the warning into the summary (also NOTHING-TO-DO)'
+Check ($rlT -match "w = 'selftest'" -and $rlT -match "w = 'dry run'") 'selftests and dry runs are exempt'
 
 if ($script:fail -gt 0) { Write-Host "TEST-QUEUE-RULES FAIL ($script:fail failed, $script:pass passed)"; exit 1 }
 Write-Host "TEST-QUEUE-RULES PASS ($script:pass checks)"
