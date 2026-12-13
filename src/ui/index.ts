@@ -1,9 +1,9 @@
-// Public surface of the in-repo component library.
+// Public surface of the in-repo component library: thin wrappers over @vekbui96/design-system.
 export { Button } from './Button/Button';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './Button/Button';
 
 export { Tag } from './Tag/Tag';
-export type { TagProps, TagVariant } from './Tag/Tag';
+export type { TagProps, TagTone } from './Tag/Tag';
 
 export { Card } from './Card/Card';
 export type { CardProps } from './Card/Card';
@@ -20,4 +20,3 @@ export type { SkipLinkProps } from './SkipLink/SkipLink';
 export { ReasoningTrace } from './ReasoningTrace/ReasoningTrace';
 export type { ReasoningTraceProps, ReasoningStep, ReasoningStatus } from './ReasoningTrace/ReasoningTrace';
 
-export { themeCss, THEME_CLASS, THEME_DARK_CLASS } from './theme';

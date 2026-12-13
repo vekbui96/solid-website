@@ -16,7 +16,7 @@ type Story = StoryObj<typeof VisuallyHidden>;
  */
 export const Default: Story = {
   render: () => (
-    <button type="button" style="font-size: 1.2rem; padding: 0.5rem 0.7rem;">
+    <button type="button" class="ui-button ui-button--secondary">
       ✦<VisuallyHidden>Run the AI job analyzer</VisuallyHidden>
     </button>
   ),

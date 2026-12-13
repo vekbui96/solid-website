@@ -1,28 +1,30 @@
 import type { Preview } from 'storybook-solidjs-vite';
-import { themeCss } from '../src/ui/theme';
+// The shared design system with the portfolio theme, the same pinned package the site uses. Stories render
+// in the light DOM here, so the global sheets apply directly (the wrappers also inline their own component
+// CSS for the site's shadow root).
+import '@vekbui96/design-system/fonts/portfolio.css';
+import '@vekbui96/design-system/tokens.css';
+import '@vekbui96/design-system/themes/portfolio.css';
+import '@vekbui96/design-system/base.css';
+import '@vekbui96/design-system/components.css';
+import './stories.css';
 
 const preview: Preview = {
-  // Wrap every story in the shared design-token theme, with a light/dark toggle
-  // in the toolbar so primitives can be checked against both scenes.
+  // The toolbar's Theme switches the portfolio theme's mode: <html data-theme="light|dark">, the same
+  // selector the site and every other consumer of the design system use.
   decorators: [
     (Story, context) => {
-      const dark = context.globals.theme === 'dark';
+      document.documentElement.dataset.theme = context.globals.theme === 'dark' ? 'dark' : 'light';
       return (
-        <>
-          <style>{themeCss}</style>
-          <div
-            class={dark ? 'ui-theme ui-theme--dark' : 'ui-theme'}
-            style="padding: 2rem; min-height: 100vh;"
-          >
-            <Story />
-          </div>
-        </>
+        <div class="sb-canvas">
+          <Story />
+        </div>
       );
     },
   ],
   globalTypes: {
     theme: {
-      description: 'Theme scene (light = Acts I–II, dark = Act III)',
+      description: 'Portfolio theme mode (light = Acts I–II, dark = Act III)',
       defaultValue: 'light',
       toolbar: {
         title: 'Theme',

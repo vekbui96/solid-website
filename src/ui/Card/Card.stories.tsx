@@ -7,14 +7,11 @@ const meta: Meta<typeof Card> = {
   component: Card,
   argTypes: {
     as: { control: 'inline-radio', options: ['div', 'article', 'section', 'li'] },
-    interactive: { control: 'boolean' },
   },
   args: {
-    interactive: false,
     children: (
       <p style="margin: 0;">
-        A surface container themed entirely by design tokens — it inverts cleanly
-        in dark scenes.
+        The design system's card: one raised surface, themed by the portfolio theme in light and dark.
       </p>
     ),
   },
@@ -25,8 +22,6 @@ type Story = StoryObj<typeof Card>;
 
 export const Basic: Story = {};
 
-export const Interactive: Story = { args: { interactive: true } };
-
 /** With header + footer slots — the shape used by project / experience cards. */
 export const WithHeaderAndFooter: Story = {
   args: {
@@ -36,10 +31,10 @@ export const WithHeaderAndFooter: Story = {
       <p style="margin: 0;">Natural-language operations over fragmented enterprise data.</p>
     ),
     footer: (
-      <div style="display: flex; gap: 0.5rem;">
+      <div class="sb-row">
         <Tag>Java</Tag>
         <Tag>AWS</Tag>
-        <Tag variant="ai">AI</Tag>
+        <Tag>AI</Tag>
       </div>
     ),
   },
@@ -53,17 +48,16 @@ export const HeaderOnly: Story = {
   },
 };
 
-/** A clickable project card: interactive, with header and footer. */
-export const InteractiveWithSlots: Story = {
+/** A project card with header and footer (the shared card has no hover-lift variant). */
+export const ProjectCard: Story = {
   args: {
     as: 'article',
-    interactive: true,
     header: <span>Spec-Driven Development Harness</span>,
-    children: <p style="margin: 0;">Hover to see the lift affordance.</p>,
+    children: <p style="margin: 0;">Natural-language specs that drive the AI coding tools.</p>,
     footer: (
-      <div style="display: flex; gap: 0.5rem;">
+      <div class="sb-row">
         <Tag>TypeScript</Tag>
-        <Tag variant="ai">AI</Tag>
+        <Tag>AI</Tag>
       </div>
     ),
   },

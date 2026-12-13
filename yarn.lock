@@ -1184,6 +1184,10 @@
   dependencies:
     "@typescript/old" "npm:typescript@^6"
 
+"@vekbui96/design-system@github:vekbui96/design-system#v1.0.0":
+  version "1.0.0"
+  resolved "https://codeload.github.com/vekbui96/design-system/tar.gz/88a0db024de234ef8f4013ca6fb37fbbde990800"
+
 "@vitest/expect@3.2.4":
   version "3.2.4"
   resolved "https://registry.yarnpkg.com/@vitest/expect/-/expect-3.2.4.tgz#8362124cd811a5ee11c5768207b9df53d34f2433"

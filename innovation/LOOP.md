@@ -314,8 +314,13 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    `document.querySelector`; nav is buttons + `scrollIntoView`, not `#fragment` links; a new section id goes
    into `NavBar.tsx` `tracked` and `header.tsx` `TITLE_BY_SECTION`; dark sections carry `data-nav-dark`;
    honour `prefers-reduced-motion` in anything animated; Solid, not React (`class`, signals, no prop
-   destructuring). `src/ui/` is the Storybook exhibit and is NOT used by the page. There is no test runner:
-   the failing-first test rule applies to the API (JUnit); for the front end, say how the change was
+   destructuring). `src/ui/` is the Storybook exhibit and is NOT used by the page. Styling comes from Ve's
+   shared design system (`@vekbui96/design-system`, portfolio theme, pinned tag): use its roles, `--font-*`
+   and `--space-*`; no colour literals, font names or restyled `ui-*` classes. `yarn test` (the
+   design-system guard, run first by `yarn build:all`) enforces it; never widen its exceptions
+   (`test/design-system.config.mjs`) to get a change through, and never edit or open a PR against the
+   design system (rule 1): a needed token or component goes into the proposal for Ve. The front end has no
+   other test runner: the failing-first test rule applies to the API (JUnit); for the front end, say how the change was
    checked (typecheck count, build, render, screenshots). Package manager is yarn (`yarn.lock`; never
    `package-lock.json`); a dependency change must keep `yarn install --frozen-lockfile` passing.
    API: Spring Boot 3.5 / Java 21; `mvnw -B verify` is the gate; never send mail in tests.

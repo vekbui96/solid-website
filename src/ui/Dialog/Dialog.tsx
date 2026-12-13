@@ -1,10 +1,7 @@
 import { createEffect, onCleanup, Show } from 'solid-js';
 import type { JSX } from 'solid-js';
-// @ts-ignore — Vite resolves ?inline SCSS to a CSS string.
-import styles from './Dialog.scss?inline';
-
-const FOCUSABLE =
-  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+// @ts-ignore — Vite resolves ?inline CSS to a string (rendered inside the shadow root).
+import dialogCss from '@vekbui96/design-system/components/dialog.css?inline';
 
 export type DialogProps = {
   open: boolean;
@@ -13,6 +10,8 @@ export type DialogProps = {
   title?: string;
   /** Close when the backdrop is clicked (default true). */
   closeOnBackdrop?: boolean;
+  /** A bottom sheet on phones (a centred dialog from 48rem). */
+  sheet?: boolean;
   class?: string;
   children?: JSX.Element;
 };
@@ -20,91 +19,53 @@ export type DialogProps = {
 let dialogSeq = 0;
 
 /**
- * Accessible modal dialog: `role="dialog"` + `aria-modal`, Escape to close,
- * focus moves in on open and is restored to the trigger on close, Tab is
- * trapped inside, and background scroll is locked.
- *
- * Rendered inline as a fixed-position overlay (no portal) so the design tokens
- * and shadow-root styles always apply.
+ * Thin wrapper over the design system's dialog (`ui-dialog`): a native `<dialog>` opened with
+ * `showModal()`, so the browser traps focus, closes on Escape and returns focus to the trigger. The
+ * wrapper adds backdrop-click to close and locks the page's scroll while open.
  */
 export const Dialog = (props: DialogProps) => {
-  let panel: HTMLDivElement | undefined;
-  const titleId = `ui-dialog-title-${++dialogSeq}`;
+  let el: HTMLDialogElement | undefined;
+  const titleId = `pf-dialog-title-${++dialogSeq}`;
 
   createEffect(() => {
-    if (!props.open) return;
-
-    const prevFocus = document.activeElement as HTMLElement | null;
-    queueMicrotask(() => panel?.focus());
-
-    const focusables = () =>
-      Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
-        (el) => el.getClientRects().length > 0,
-      );
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        props.onClose();
-        return;
-      }
-      if (e.key !== 'Tab' || !panel) return;
-
-      const nodes = focusables();
-      if (nodes.length === 0) {
-        e.preventDefault();
-        panel.focus();
-        return;
-      }
-      const first = nodes[0];
-      const last = nodes[nodes.length - 1];
-      const active = (panel.getRootNode() as Document | ShadowRoot).activeElement;
-      if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKey, true);
+    if (!el) return;
+    if (!props.open) {
+      if (el.open) el.close();
+      return;
+    }
+    if (!el.open) el.showModal();
     const prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
-
     onCleanup(() => {
-      document.removeEventListener('keydown', onKey, true);
       document.documentElement.style.overflow = prevOverflow;
-      prevFocus?.focus?.();
     });
   });
 
   return (
     <>
-      <style>{styles}</style>
-      <Show when={props.open}>
-        <div
-          class="ui-dialog__backdrop"
-          onClick={() => props.closeOnBackdrop !== false && props.onClose()}
-        >
-          <div
-            ref={panel}
-            class={['ui-dialog', props.class].filter(Boolean).join(' ')}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={props.title ? titleId : undefined}
-            tabindex={-1}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Show when={props.title}>
-              <h2 id={titleId} class="ui-dialog__title">
-                {props.title}
-              </h2>
-            </Show>
-            {props.children}
-          </div>
+      <style>{dialogCss}</style>
+      <dialog
+        ref={el}
+        class={['ui-dialog', props.sheet ? 'ui-dialog--sheet' : null, props.class].filter(Boolean).join(' ')}
+        aria-labelledby={props.title ? titleId : undefined}
+        onCancel={(e) => {
+          e.preventDefault();
+          props.onClose();
+        }}
+        onClick={(e) => {
+          // padding lives on .ui-dialog__body, so a click on the <dialog> itself is the backdrop
+          if (e.target === el && props.closeOnBackdrop !== false) props.onClose();
+        }}
+      >
+        <div class="ui-dialog__body">
+          <Show when={props.title}>
+            <h2 id={titleId} class="ui-dialog__title">
+              {props.title}
+            </h2>
+          </Show>
+          {props.children}
         </div>
-      </Show>
+      </dialog>
     </>
   );
 };

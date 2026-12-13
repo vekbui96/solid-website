@@ -8,6 +8,7 @@
   "license": "MIT",
   "dependencies": {
     "@solidjs/router": "^0.10.9",
+    "@vekbui96/design-system": "github:vekbui96/design-system#v1.0.0",
     "gh-pages": "^6.1.1",
     "sass": "^1.100.0",
     "solid-element": "^1.8.0",
@@ -21,9 +22,10 @@
     "build": "vite build",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "node scripts/check-stories.mjs && storybook build",
-    "build:all": "vite build && storybook build -o dist/storybook",
+    "build:all": "node --test \"test/*.test.mjs\" && vite build && storybook build -o dist/storybook",
     "deploy": "yarn build:all && gh-pages -d dist",
-    "check:stories": "node scripts/check-stories.mjs"
+    "check:stories": "node scripts/check-stories.mjs",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "@storybook/addon-a11y": "10.6.10",

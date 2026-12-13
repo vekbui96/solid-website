@@ -1,7 +1,7 @@
 .nav {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
 }
 
 .nav-link {
@@ -11,8 +11,8 @@
     font-family: inherit;
     font-size: 14px;
     font-weight: 500;
-    color: var(--muted);
-    padding: 8px 14px;
+    color: var(--text-muted);
+    padding: var(--space-2) 14px;
     border-radius: 8px;
     cursor: pointer;
     transition: color 0.15s ease, background 0.15s ease;
@@ -24,12 +24,12 @@
 }
 
 .nav-link.active {
-    color: var(--accent);
+    color: var(--brand);
     background: var(--accent-soft);
 }
 
 .nav-link:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--brand);
     outline-offset: -2px;
 }
 
@@ -64,7 +64,9 @@
         -webkit-overflow-scrolling: touch;
         --fade-l: 0px;
         --fade-r: 0px;
+        /* ds-allow: #000 here is a mask's alpha ramp, not a colour anyone sees */
         -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+        /* ds-allow: #000 here is a mask's alpha ramp, not a colour anyone sees */
         mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
     }
     .nav::-webkit-scrollbar { display: none; }
@@ -74,7 +76,7 @@
     .nav-link {
         flex: 0 0 auto;
         min-height: 44px;
-        padding: 10px 12px;
+        padding: 10px var(--space-3);
         white-space: nowrap;
     }
 }

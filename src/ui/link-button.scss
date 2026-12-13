@@ -1,0 +1,6 @@
+// Documented exception (test/design-system.config.mjs UI_EXCEPTIONS): design-system v1.0.0's .ui-button has
+// no text-decoration reset, so an <a class="ui-button"> (Button with href, SkipLink) is underlined. Commons
+// and the Ops dashboard keep the same exception. Drop this file once the package resets it.
+a.ui-button {
+  text-decoration: none;
+}
