@@ -1,4 +1,7 @@
-.ui-rt {
+// Documented exception (test/design-system.config.mjs): the agent-step timeline has no shared component in the
+// design system, so it keeps its own stylesheet. Colours are theme roles; spacing uses the scale where it fits.
+
+.pf-rt {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -8,62 +11,62 @@
   max-width: 520px;
 }
 
-.ui-rt__step {
+.pf-rt__step {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   opacity: 0.4;
   transition: opacity 0.3s ease;
 }
-.ui-rt__step--active {
+.pf-rt__step--active {
   opacity: 1;
 }
-.ui-rt__step--done {
+.pf-rt__step--done {
   opacity: 0.8;
 }
-.ui-rt__step--error {
+.pf-rt__step--error {
   opacity: 1;
 }
 
-.ui-rt__dot {
+.pf-rt__dot {
   width: 10px;
   height: 10px;
   margin-top: 5px;
   border-radius: 50%;
-  background: var(--border);
+  background: var(--line);
   flex-shrink: 0;
   transition: background 0.3s ease;
 }
-.ui-rt__step--active .ui-rt__dot {
+.pf-rt__step--active .pf-rt__dot {
   background: var(--accent);
-  animation: ui-rt-pulse 1s ease-in-out infinite;
+  animation: pf-rt-pulse 1s ease-in-out infinite;
 }
-.ui-rt__step--done .ui-rt__dot {
+.pf-rt__step--done .pf-rt__dot {
   background: var(--accent);
 }
-.ui-rt__step--error .ui-rt__dot {
-  background: #f87171;
+.pf-rt__step--error .pf-rt__dot {
+  background: var(--danger);
 }
 
-.ui-rt__body {
+.pf-rt__body {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.ui-rt__label {
+.pf-rt__label {
   font-family: var(--font-mono);
   font-size: 14px;
   color: var(--text);
 }
-.ui-rt__detail {
+.pf-rt__detail {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
-.ui-rt__ellipsis {
+.pf-rt__ellipsis {
   opacity: 0.7;
 }
 
-.ui-rt__sr {
+.pf-rt__sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -75,21 +78,21 @@
   border: 0;
 }
 
-@keyframes ui-rt-pulse {
+@keyframes pf-rt-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-rt__step {
+  .pf-rt__step {
     transition: none;
   }
-  .ui-rt__step--active .ui-rt__dot {
+  .pf-rt__step--active .pf-rt__dot {
     animation: none;
   }
 }

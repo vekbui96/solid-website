@@ -29,7 +29,7 @@ export type ReasoningTraceProps = {
  * only visual cue.
  */
 export const ReasoningTrace = (props: ReasoningTraceProps) => {
-  const cls = () => ['ui-rt', props.class].filter(Boolean).join(' ');
+  const cls = () => ['pf-rt', props.class].filter(Boolean).join(' ');
 
   return (
     <>
@@ -40,30 +40,30 @@ export const ReasoningTrace = (props: ReasoningTraceProps) => {
             const status = () => item().status ?? 'pending';
             return (
               <li
-                class="ui-rt__step"
+                class="pf-rt__step"
                 classList={{
-                  'ui-rt__step--active': status() === 'active',
-                  'ui-rt__step--done': status() === 'done',
-                  'ui-rt__step--error': status() === 'error',
+                  'pf-rt__step--active': status() === 'active',
+                  'pf-rt__step--done': status() === 'done',
+                  'pf-rt__step--error': status() === 'error',
                 }}
                 aria-current={status() === 'active' ? 'step' : undefined}
               >
-                <span class="ui-rt__dot" aria-hidden="true" />
-                <span class="ui-rt__body">
-                  <span class="ui-rt__label">
+                <span class="pf-rt__dot" aria-hidden="true" />
+                <span class="pf-rt__body">
+                  <span class="pf-rt__label">
                     {item().label}
                     <Show when={status() === 'active'}>
-                      <span class="ui-rt__ellipsis" aria-hidden="true">…</span>
+                      <span class="pf-rt__ellipsis" aria-hidden="true">…</span>
                     </Show>
                     <Show when={status() === 'done'}>
-                      <span class="ui-rt__sr"> — done</span>
+                      <span class="pf-rt__sr"> — done</span>
                     </Show>
                     <Show when={status() === 'error'}>
-                      <span class="ui-rt__sr"> — failed</span>
+                      <span class="pf-rt__sr"> — failed</span>
                     </Show>
                   </span>
                   <Show when={item().detail}>
-                    <span class="ui-rt__detail">{item().detail}</span>
+                    <span class="pf-rt__detail">{item().detail}</span>
                   </Show>
                 </span>
               </li>

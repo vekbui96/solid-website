@@ -1,0 +1,66 @@
+// The portfolio's scene layer. Colours, fonts and the space scale come from the shared design system
+// (@vekbui96/design-system, portfolio theme, loaded on the document by src/styles/design-system.ts and
+// inherited into the shadow root). This is the ONE stylesheet in the site that may read the theme's
+// primitives (--cyan-400, --deep-950, ...) or define custom properties: test/design-system.test.mjs
+// enforces that, and every literal below carries a `ds-allow` reason.
+//
+// Why it exists: the portfolio shows light and dark scenes on one page (Acts I-II light, Act III onward
+// dark, and the sticky header follows whichever scene is under it). The design system's dark mode is
+// page-wide (:root[data-theme="dark"] or the system setting), so it cannot theme one section. Here:
+//   - light scenes use the theme's light roles as they are (--bg, --surface, --text, --text-muted,
+//     --line, --accent (the AA cyan for small text), --accent-soft, --on-accent);
+//   - --brand is the brand cyan for fills, rules and large headings: the theme has no light-mode role
+//     for it (its light --accent is the darker AA cyan);
+//   - --d-* are the theme's dark-mode role values, for the dark scenes and the header over them;
+//   - .hp-scene-dark points the roles at the --d-* values, so anything inside themes itself.
+// Raised for Ve (design system): a scoped dark mode (data-theme="dark" on any element) and a brand-fill
+// role would shrink this file to the data-viz colours.
+
+.site {
+    --brand: var(--cyan-400);
+
+    --d-bg: var(--deep-950);
+    --d-surface: var(--deep-900);
+    --d-text: var(--deep-100);
+    --d-muted: var(--deep-300);
+    --d-border: var(--deep-800);
+    --d-accent: var(--cyan-400);
+    --d-accent-2: var(--sky-300);
+    --d-danger: var(--red-300);
+    // an experience card's hover edge on the dark scene
+    --d-border-hover: var(--slate-300);
+    // translucent white highlights over dark surfaces (mixed with transparent where used)
+    --sheen: var(--ink-0);
+
+    // Fit Analyzer data-viz colours the portfolio theme does not define (raised for Ve: add them to the theme)
+    --d-fit-moderate: #38bdf8; // ds-allow: Fit dial "moderate" arc (sky-400), not in the portfolio theme
+    --d-caution: #f59e0b; // ds-allow: Fit dial "low" arc, "limited" badge and gap cards (amber-500), not in the theme
+    --d-demand: #f2a541; // ds-allow: Fit radar "role demand" fill (orange), not in the theme
+    --lift-shadow-ink: #0f172a; // ds-allow: experience card hover shadow tint (slate-900), not in the theme
+
+    // the page's content width (1120px); the design system's --column-wide is 1100px
+    --maxw: 70rem;
+}
+
+.hp-scene-dark {
+    --bg: var(--d-bg);
+    --surface: var(--d-surface);
+    --text: var(--d-text);
+    --text-muted: var(--d-muted);
+    --line: var(--d-border);
+    --brand: var(--d-accent);
+    --accent-soft: color-mix(in srgb, var(--d-accent) 12%, transparent);
+}
+
+// Print / save as PDF: white paper, dark ink. The dark-scene values point at the light roles, so the
+// dark scenes print like the light ones.
+@media print {
+    .site {
+        --d-bg: var(--bg);
+        --d-surface: var(--bg);
+        --d-text: var(--text);
+        --d-muted: var(--text-muted);
+        --d-border: var(--line-strong);
+        --d-accent: var(--accent);
+    }
+}

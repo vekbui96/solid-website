@@ -1,50 +1,33 @@
 import { splitProps, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { JSX } from 'solid-js';
-// @ts-ignore — Vite resolves ?inline SCSS to a CSS string.
-import styles from './Card.scss?inline';
+// @ts-ignore — Vite resolves ?inline CSS to a string (rendered inside the shadow root).
+import cardCss from '@vekbui96/design-system/components/card.css?inline';
 
 export type CardProps = {
   /** Underlying element — `article` for project/experience cards, `div` otherwise. */
   as?: 'div' | 'article' | 'section' | 'li';
-  /** Adds hover lift + pointer affordance (clickable cards). */
-  interactive?: boolean;
-  /** Optional header / footer regions; body is `children`. */
+  /** Optional header / footer regions (unstyled; they stack with the body). */
   header?: JSX.Element;
   footer?: JSX.Element;
   class?: string;
   children?: JSX.Element;
 } & JSX.HTMLAttributes<HTMLElement>;
 
-/**
- * Surface container themed by tokens (so it inverts cleanly in dark scenes).
- * Optional `header`/`footer` slots; everything else goes in the body.
- */
+/** Thin wrapper over the design system's card (`ui-card`): one raised surface, shared classes only. */
 export const Card = (props: CardProps) => {
-  const [local, rest] = splitProps(props, [
-    'as',
-    'interactive',
-    'header',
-    'footer',
-    'class',
-    'children',
-  ]);
-
-  const cls = () =>
-    ['ui-card', local.interactive ? 'ui-card--interactive' : null, local.class]
-      .filter(Boolean)
-      .join(' ');
+  const [local, rest] = splitProps(props, ['as', 'header', 'footer', 'class', 'children']);
 
   return (
     <>
-      <style>{styles}</style>
-      <Dynamic component={local.as ?? 'div'} class={cls()} {...rest}>
+      <style>{cardCss}</style>
+      <Dynamic component={local.as ?? 'div'} class={['ui-card', local.class].filter(Boolean).join(' ')} {...rest}>
         <Show when={local.header}>
-          <div class="ui-card__header">{local.header}</div>
+          <div>{local.header}</div>
         </Show>
-        <div class="ui-card__body">{local.children}</div>
+        <div>{local.children}</div>
         <Show when={local.footer}>
-          <div class="ui-card__footer">{local.footer}</div>
+          <div>{local.footer}</div>
         </Show>
       </Dynamic>
     </>

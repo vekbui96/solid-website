@@ -20,14 +20,15 @@ Package manager is **yarn** (`yarn.lock` is committed; there is no
 - `yarn dev` — Vite dev server with `--host` (see the CORS trap below)
 - `yarn build` — site to `dist/`
 - `yarn storybook` — Storybook on port 6006, a11y addon enabled
-- `yarn build:all` — `vite build && storybook build -o dist/storybook`
+- `yarn test` — `node --test "test/*.test.mjs"`: the design-system guard (below)
+- `yarn build:all` — `yarn test`'s guard, then `vite build && storybook build -o dist/storybook`
 - `yarn deploy` — `build:all`, then `gh-pages -d dist`
 
-**There is no test runner, no linter, and no formatter.** No Prettier config, no
-ESLint, and no `.github/` directory — so **there is no CI and nothing gates a
-commit**. Deploys happen from a workstation by running `yarn deploy` by hand.
-The only automated quality check in the project is Storybook's axe a11y panel,
-and it only covers `src/ui/`.
+**The only tests are the design-system guard** (`test/design-system.test.mjs`, plain
+`node --test`, no test framework). There is no linter, no formatter and no `.github/`
+directory, so there is no CI; the guard runs first in `build:all`, so `yarn deploy` and
+the innovation loop's build step both stop on it. Storybook's axe a11y panel covers
+`src/ui/`.
 
 **The order inside `build:all` is load-bearing.** `vite build` empties `dist/`
 before writing, so Storybook must be built *into* `dist/storybook` afterwards.
@@ -70,6 +71,41 @@ issues (`loop:proposal`) and, once Ve adds `approved`, builds, deploys and verif
 end to end by the site agents and deployed without asking, exactly as before: no issue or label is
 needed, and manual work must not be routed through the loop.
 
+## Styling: the shared design system (phase 3, 2026-12-12)
+
+Colours, fonts, the space scale and component CSS come from Ve's shared design system,
+`@vekbui96/design-system` (`vekbui96/design-system`, checked out at
+`D:\projects\design-system`), pinned to a release tag in `package.json`
+(`github:vekbui96/design-system#vX.Y.Z`), with the **`portfolio` theme**. Plan and Ve's
+decisions: `D:\projects\plans\2026-12-05-design-system\README.md`.
+
+- **Changes to the design system are Ve's.** Never restyle a shared component locally,
+  and the innovation loop never edits the design system (not even a PR); a needed token
+  or component goes into a proposal for Ve. Moving the pin is a normal site change.
+- `src/styles/design-system.ts` (imported by `src/index.tsx`) loads the theme's
+  self-hosted fonts, `tokens.css` and `themes/portfolio.css` **on the document**, outside
+  the shadow root: `@font-face` only works there and the custom properties inherit into
+  the shadow tree. There are no Google Fonts links any more. `index.html` sets
+  `data-theme="light"`: the site does not follow the system dark mode.
+- **The scene layer**, `src/styles/scenes.scss`, rendered first in the shadow root by
+  `src/index.tsx`, is the one stylesheet that defines custom properties or reads theme
+  primitives. The design system's dark mode is page-wide, but the site has light and dark
+  sections on one page, so it maps them: light scenes use the theme roles as they are
+  (`--bg`, `--surface`, `--text`, `--text-muted`, `--line`, `--accent` = the AA cyan for
+  small text, `--accent-soft`, `--on-accent`), `--brand` is the bright cyan for fills,
+  rules and big headings, `--d-*` are the dark values, and `.hp-scene-dark` re-points the
+  roles at them. Translucent colours are `color-mix(in srgb, var(--x) N%, transparent)`.
+- Page stylesheets use roles, `--font-*` and `--space-*` only. Off-scale spacing, the page
+  sections' own component styling (they are bespoke; the shared components would change
+  the look) and the few colours the theme lacks are **documented exceptions** in
+  `test/design-system.config.mjs`; a literal needs a `ds-allow: <reason>` comment.
+- **The guard** (`yarn test`) fails on colour literals, font names, local tokens,
+  primitives outside the scene layer, on-scale raw spacing, off-scale spacing above the
+  documented count, component styling outside the documented files/prefixes, restyled
+  `ui-*` classes, unknown `ui-*` classes, a pin that is not a tag, an installed copy that
+  is not the pinned version or was edited, and (warning locally, failure with `CI` set) a
+  newer design-system tag.
+
 ## Architecture
 
 ### The whole site is one custom element, and that means Shadow DOM
@@ -84,9 +120,10 @@ the conventions in this repo:
 
 1. **Global stylesheets do not reach the components.** Every component imports
    its sibling `.scss` with `?inline` and renders `<style>{styles}</style>` at
-   the top of its own JSX. There is no site-wide stylesheet link beyond the
-   Google Fonts tag in `index.html`. Keep this pattern; a global stylesheet
-   would apply to nothing.
+   the top of its own JSX. Only custom properties and fonts cross the boundary,
+   which is why the design system's fonts, scale and theme load on the document
+   (above). Keep this pattern; a global stylesheet with rules would apply to
+   nothing.
 2. **`document.getElementById` cannot see the sections.** They live inside the
    shadow root. `NavBar.tsx` works around this explicitly:
 
@@ -251,17 +288,25 @@ taken, Vite moves to 5174 without saying much and the form breaks the same way.
 ## The `src/ui/` component library is not used by the site
 
 `src/ui/` holds Button, Tag, Card, Dialog, ReasoningTrace, VisuallyHidden and
-SkipLink, each with a sibling `.scss` and `.stories.tsx`, re-exported from
-`src/ui/index.ts`. Design tokens live in `src/ui/theme/_tokens.scss` as
-`@mixin design-tokens` / `dark-tokens`, consumed by both `.site`
-(`src/index.scss`) and Storybook's `.ui-theme`.
+SkipLink, each with a `.stories.tsx`, re-exported from `src/ui/index.ts`. Since
+design-system phase 3 they are **thin wrappers**: they put the shared `ui-*` classes on
+the markup and render the package's component CSS (`@vekbui96/design-system/components/
+<name>.css?inline`) so they work inside a shadow root; they have no styling of their own.
+Button → `ui-button` (primary/secondary/danger/danger-outline/ghost, md/lg, block), Tag →
+`ui-badge--sm` (static, tones) or `ui-chip` (toggle with `pressed`), Card → `ui-card`,
+Dialog → a native `<dialog class="ui-dialog">` with `showModal()`, VisuallyHidden →
+base.css's `.visually-hidden`, SkipLink → `ui-button--primary` positioned off-screen
+until focused. Documented exceptions: ReasoningTrace keeps its own stylesheet (no shared
+timeline component) and `src/ui/link-button.scss` removes the underline from
+`<a class="ui-button">` (v1.0.0 has no reset). Storybook (`.storybook/preview.tsx`) loads
+the package with the portfolio theme; its Theme toolbar sets `<html data-theme>`.
 
 **But nothing in `src/pages/` or `src/components/` imports from `src/ui`.**
 Verified: the only consumers are `src/ui/index.ts` and other files inside
 `src/ui/` (Tag is used by Card's story, Button by Dialog's story). The library
 is real, documented and deployed to `/storybook/`, and the site links to it — it
-is a portfolio exhibit, not the site's own toolkit. Its components are styled
-independently of the page sections.
+is a portfolio exhibit, not the site's own toolkit. Its components are styled by the
+design system's shared CSS, independently of the page sections.
 
 That is a legitimate arrangement, but do not assume that changing a `src/ui`
 component changes the site, and do not assume a page section can be refactored
@@ -274,7 +319,8 @@ written next to a page or a `src/components/` piece will not be picked up.
 
 - **Styling:** sibling `.scss`, imported `?inline`, rendered as
   `<style>{styles}</style>` inside the component's own JSX. Required by the
-  Shadow DOM (above), not a preference.
+  Shadow DOM (above), not a preference. Values come from the design system (see
+  "Styling: the shared design system"); `yarn test` checks it.
 - **Solid, not React:** `class` not `className`; `createSignal` /
   `createEffect` / `onMount` / `onCleanup`; props are reactive, so read
   `props.x` in the body rather than destructuring.
@@ -297,7 +343,9 @@ written next to a page or a `src/components/` piece will not be picked up.
   `compilerOptions` as `compileOptions`. Nothing extends or references it.
 - `@solidjs/router` is in `dependencies` and unused.
 - `openspec/` holds an in-progress change proposal (`restore-cyan-palette`) and
-  is **untracked** — not part of the published site.
+  is **untracked** — not part of the published site. Its token file
+  (`src/ui/theme/_tokens.scss`) no longer exists: the palette is the design system's
+  portfolio theme.
 - `docs/design/` and `docs/plans/` are dated design notes from June 2026. They
   record intent at the time, not current behavior. Where they disagree with this
   file, this file was checked against the code.

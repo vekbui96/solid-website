@@ -1,14 +1,19 @@
 import { splitProps, Show } from 'solid-js';
 import type { JSX } from 'solid-js';
-// @ts-ignore — Vite resolves ?inline SCSS to a CSS string.
-import styles from './Button.scss?inline';
+// @ts-ignore — Vite resolves ?inline CSS to a string (rendered inside the shadow root).
+import buttonCss from '@vekbui96/design-system/components/button.css?inline';
+// @ts-ignore
+import linkButtonCss from '../link-button.scss?inline';
 
-export type ButtonVariant = 'primary' | 'ghost' | 'ai';
-export type ButtonSize = 'sm' | 'md';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'ghost';
+export type ButtonSize = 'md' | 'lg';
 
 export type ButtonProps = {
   variant?: ButtonVariant;
+  /** md = the shared 44px button; lg = the 64px thumb-reach action. */
   size?: ButtonSize;
+  /** Fill the row. */
+  block?: boolean;
   /** When set, the button renders as an `<a>` (for downloads, external links). */
   href?: string;
   type?: 'button' | 'submit' | 'reset';
@@ -18,36 +23,27 @@ export type ButtonProps = {
 } & JSX.HTMLAttributes<HTMLElement>;
 
 /**
- * The site's primary action. The `ai` variant is an accented outline used for
- * the Job Analyzer call-to-action. Theming comes entirely from design tokens,
- * so it adapts to light and dark scenes automatically.
+ * Thin wrapper over the design system's button (`ui-button`, @vekbui96/design-system). It only puts the
+ * shared classes on the markup; the look comes from the package and the portfolio theme.
  */
 export const Button = (props: ButtonProps) => {
-  const [local, rest] = splitProps(props, [
-    'variant',
-    'size',
-    'href',
-    'type',
-    'disabled',
-    'class',
-    'children',
-  ]);
+  const [local, rest] = splitProps(props, ['variant', 'size', 'block', 'href', 'type', 'disabled', 'class', 'children']);
 
   const cls = () =>
     [
-      'ui-btn',
-      `ui-btn--${local.variant ?? 'primary'}`,
-      `ui-btn--${local.size ?? 'md'}`,
+      'ui-button',
+      `ui-button--${local.variant ?? 'primary'}`,
+      local.size === 'lg' ? 'ui-button--lg' : null,
+      local.block ? 'ui-button--block' : null,
       local.class,
     ]
       .filter(Boolean)
       .join(' ');
 
-  const Content = () => <>{local.children}</>;
-
   return (
     <>
-      <style>{styles}</style>
+      <style>{buttonCss}</style>
+      <style>{linkButtonCss}</style>
       <Show
         when={local.href !== undefined}
         fallback={
@@ -57,7 +53,7 @@ export const Button = (props: ButtonProps) => {
             disabled={local.disabled}
             {...(rest as JSX.ButtonHTMLAttributes<HTMLButtonElement>)}
           >
-            <Content />
+            {local.children}
           </button>
         }
       >
@@ -67,7 +63,7 @@ export const Button = (props: ButtonProps) => {
           aria-disabled={local.disabled ? 'true' : undefined}
           {...(rest as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)}
         >
-          <Content />
+          {local.children}
         </a>
       </Show>
     </>

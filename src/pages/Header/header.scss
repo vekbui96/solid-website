@@ -5,12 +5,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 24px;
-    padding: 16px 24px;
-    background: rgba(255, 255, 255, 0.85);
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-6);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     transition: background 0.3s ease, border-color 0.3s ease;
 }
 
@@ -38,7 +38,7 @@
 .brand-title {
     font-size: 13px;
     font-weight: 400;
-    color: var(--muted);
+    color: var(--text-muted);
     transition: color 0.3s ease, opacity 0.25s ease;
 }
 /* applied for one frame on change so the new title fades in */
@@ -48,22 +48,22 @@
 }
 /* adapts when sticky bar sits over a dark scene */
 .topbar-dark {
-    background: rgba(11, 14, 20, 0.78);
+    background: color-mix(in srgb, var(--d-bg) 78%, transparent);
     border-bottom-color: var(--d-border);
 }
 .topbar-dark .brand-name { color: var(--d-text); }
 .topbar-dark .brand-title { color: var(--d-muted); }
 .topbar-dark .nav-link { color: var(--d-muted); }
-.topbar-dark .nav-link:hover { color: var(--d-text); background: rgba(255, 255, 255, 0.06); }
-.topbar-dark .nav-link.active { color: var(--d-accent); background: rgba(34, 211, 238, 0.14); }
+.topbar-dark .nav-link:hover { color: var(--d-text); background: color-mix(in srgb, var(--sheen) 6%, transparent); }
+.topbar-dark .nav-link.active { color: var(--d-accent); background: color-mix(in srgb, var(--d-accent) 14%, transparent); }
 
 /* Phones: brand on top, nav strip below (navbar.scss makes it scroll inside the bar) */
 @media screen and (max-width: 680px) {
     .topbar {
         flex-direction: column;
         align-items: stretch;
-        gap: 4px;
-        padding: 10px 18px 4px;
+        gap: var(--space-1);
+        padding: 10px 18px var(--space-1);
     }
     .brand {
         align-self: flex-start;

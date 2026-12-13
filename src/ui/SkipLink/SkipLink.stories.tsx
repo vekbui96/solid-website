@@ -14,7 +14,7 @@ export const Default: Story = {
   render: () => (
     <div style="position: relative; height: 120px;">
       <SkipLink href="#main" />
-      <p style="color: var(--muted);">Press Tab — the skip link slides in at the top-left.</p>
+      <p class="loading">Press Tab — the skip link slides in at the top-left.</p>
     </div>
   ),
 };
@@ -24,7 +24,7 @@ export const CustomLabel: Story = {
   render: () => (
     <div style="position: relative; height: 120px;">
       <SkipLink href="#projects">Skip to projects</SkipLink>
-      <p style="color: var(--muted);">Press Tab: this one jumps to #projects.</p>
+      <p class="loading">Press Tab: this one jumps to #projects.</p>
     </div>
   ),
 };

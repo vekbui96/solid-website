@@ -1,12 +1,15 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite';
 import { Button } from './Button';
 
+const VARIANTS = ['primary', 'secondary', 'danger', 'danger-outline', 'ghost'] as const;
+
 const meta: Meta<typeof Button> = {
   title: 'Primitives/Button',
   component: Button,
   argTypes: {
-    variant: { control: 'inline-radio', options: ['primary', 'ghost', 'ai'] },
-    size: { control: 'inline-radio', options: ['sm', 'md'] },
+    variant: { control: 'inline-radio', options: [...VARIANTS] },
+    size: { control: 'inline-radio', options: ['md', 'lg'] },
+    block: { control: 'boolean' },
     disabled: { control: 'boolean' },
     href: { control: 'text' },
   },
@@ -18,11 +21,14 @@ type Story = StoryObj<typeof Button>;
 
 export const Primary: Story = {};
 
+export const Secondary: Story = { args: { variant: 'secondary', children: 'Job Analyzer' } };
+
 export const Ghost: Story = { args: { variant: 'ghost' } };
 
-export const AI: Story = { args: { variant: 'ai', children: 'Job Analyzer' } };
+export const Danger: Story = { args: { variant: 'danger', children: 'Delete' } };
 
-export const Small: Story = { args: { size: 'sm' } };
+/** The 64px thumb-reach action. */
+export const Large: Story = { args: { size: 'lg' } };
 
 export const Disabled: Story = { args: { disabled: true } };
 
@@ -40,12 +46,12 @@ export const AsLinkDisabled: Story = {
 export const AllStates: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
-    <div style="display: grid; gap: 1rem;">
-      {(['primary', 'ghost', 'ai'] as const).map((variant) => (
-        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+    <div class="sb-stack">
+      {VARIANTS.map((variant) => (
+        <div class="sb-row">
           <Button variant={variant}>{variant}</Button>
-          <Button variant={variant} size="sm">
-            {variant} sm
+          <Button variant={variant} size="lg">
+            {variant} lg
           </Button>
           <Button variant={variant} disabled>
             {variant} disabled

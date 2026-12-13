@@ -22,12 +22,12 @@ export const Default: Story = {
       <>
         <Button onClick={() => setOpen(true)}>Open dialog</Button>
         <Dialog open={open()} onClose={() => setOpen(false)} title="Spec-Driven Development Harness">
-          <p style="margin: 0 0 1.25rem; color: var(--muted);">
+          <p class="ui-dialog__text">
             A company harness that scales AI-assisted development across an organization.
             Focus is trapped here, Escape closes, and focus returns to the button.
           </p>
-          <div style="display: flex; gap: 0.6rem; justify-content: flex-end;">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+          <div class="ui-dialog__actions">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
               Cancel
             </Button>
             <Button onClick={() => setOpen(false)}>Got it</Button>
@@ -46,7 +46,7 @@ export const Open: Story = {
       <>
         <Button onClick={() => setOpen(true)}>Reopen dialog</Button>
         <Dialog open={open()} onClose={() => setOpen(false)} title="Dialog title">
-          <p style="margin: 0 0 1.25rem; color: var(--muted);">Open on load.</p>
+          <p class="ui-dialog__text">Open on load.</p>
           <Button onClick={() => setOpen(false)}>Close</Button>
         </Dialog>
       </>
@@ -62,7 +62,7 @@ export const NoTitle: Story = {
       <>
         <Button onClick={() => setOpen(true)}>Open untitled dialog</Button>
         <Dialog open={open()} onClose={() => setOpen(false)}>
-          <p style="margin: 0 0 1.25rem;">
+          <p class="ui-dialog__text">
             A dialog without a title heading.
           </p>
           <Button onClick={() => setOpen(false)}>Close</Button>
@@ -85,7 +85,7 @@ export const BackdropLocked: Story = {
           title="Confirm before leaving"
           closeOnBackdrop={false}
         >
-          <p style="margin: 0 0 1.25rem; color: var(--muted);">
+          <p class="ui-dialog__text">
             Backdrop clicks are ignored here.
           </p>
           <Button onClick={() => setOpen(false)}>Done</Button>
