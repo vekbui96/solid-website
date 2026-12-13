@@ -137,6 +137,7 @@
                            "^render\\.yaml$",
                            "^Dockerfile$",
                            "^\\.dockerignore$",
+                           "^deploy/",
                            "^fit-backend/",
                            "^openspec/",
                            "^vite\\.config\\.ts$"
@@ -178,6 +179,11 @@
                        {
                            "pattern":  "openclaw|\\bwsl(\\.exe)?\\b",
                            "name":  "OpenClaw / WSL"
+                       },
+                       {
+                           "pattern":  "docker-host|[\\\\/]vms[\\\\/]|192\\.168\\.250\\.",
+                           "name":  "the docker-host VM and its state (D:\\vms; the contact API container is deployed only by the elevated task)",
+                           "sample":  "vms\\docker-host"
                        },
                        {
                            "pattern":  "\\.server-setup|04-install-services|07-[^\\s]*secret",
