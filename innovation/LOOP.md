@@ -52,21 +52,25 @@ handle them, and you never touch issues without `loop:proposal`.
    `RESEND_API_KEY`. Never put a token in a client-side (`VITE_`, `NEXT_PUBLIC_`, ...) variable: it ships in
    the public bundle.
 6. **Live data is irreplaceable.**
-   Live state: the contact API (`solid-website-api`, NSSM service, port 8080, public through Funnel at
-   `https://server-pc.tail0e4194.ts.net`) keeps no data of its own, but a valid `POST /api/contact` sends Ve a
+   Live state: the contact API (`solid-website-api`, port 8080, public through Funnel at
+   `https://server-pc.tail0e4194.ts.net`; an NSSM service, or a container in the docker-host VM behind the same
+   `127.0.0.1:8080` once Ve cuts it over; the deploy scripts pick the path, you deploy the same way either
+   way) keeps no data of its own, but a valid `POST /api/contact` sends Ve a
    real email through Resend. So: never POST, PUT or DELETE to production (localhost:8080, the Funnel URL or
    `solid-website-api.onrender.com`), never call `/api/contact` at all (the deploy's own checks send only an
    empty and a honeypot request), and never write under `D:\services`. GET-only checks are fine:
    `http://localhost:8080/api/health`, `/actuator/health`, the Funnel `/api/health`, and the live site
    `https://vekbui96.github.io/solid-website/` (WebFetch or Invoke-WebRequest).
 7. **Never touch:** the other projects on this box (CardLens, recognition, target-stock-checker, Palworld, OpenClaw/WSL, the cardlens loop), Tailscale/Funnel, NSSM,
+   the docker-host VM (`ssh docker-host`, `192.168.250.*`, `D:\vms`),
    `D:\projects\.server-setup`, `D:\projects\*` checkouts (the owner's work; you work only in your CLONEs),
    live dirs (`D:\services\*`, except reading `D:\services\logs\solid-website-api*`), `C:\ProgramData\innovation-loop-*`,
    `innovation/`, `.claude/`, `.github/`, scheduled tasks, services, firewall, registry.
 8. **Out of scope for building** (a proposal touching any of these is marked "Manual / needs Ve" and
    is never built or deployed by you; `merge-pr.ps1` refuses such PRs anyway):
    - API config and secrets: `src/main/resources/application*.properties` / `.yml`, `.env*`, `render.yaml`,
-     `Dockerfile` (CORS allowlist, Resend key, ports, the Render deploy). A CORS change anywhere is refused
+     `Dockerfile`, `deploy/` (compose files the VM deploy applies) (CORS allowlist, Resend key, ports, the
+     Render deploy, the container). A CORS change anywhere is refused
      at merge (`mergeLineDeny`): never widen CORS.
    - The jar name: the pom `<artifactId>` / `<version>` (the NSSM service hardcodes
      `target\personal-site-api-0.0.1-SNAPSHOT.jar`).

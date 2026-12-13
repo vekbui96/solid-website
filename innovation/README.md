@@ -243,19 +243,34 @@ check replaces the "new build" signature rule; a mixed merge needs both (`hooks.
 fails outright once the API listens on IPv4 only (the backlogged `SERVER_ADDRESS` fix, or the docker-host VM's
 loopback portproxy).
 
-**If the contact API moves into the docker-host VM** (planned: `127.0.0.1:8080` -> portproxy ->
-`192.168.250.10:8080`), the loop's server half no longer fits and must be redone before or with the move. Not
-changed yet:
-- `deploy-server.ps1` / `hooks-server.ps1` build a jar, swap it in `D:\services\solid-website-api` and restart the
-  NSSM service `solid-website-api`; with the container that service is gone (Get-Service fails: precondition) and
-  a jar swap deploys nothing. The deploy becomes: CI builds and pushes the image, the elevated side pins the new
-  tag on the VM (`ssh docker-host`, compose pull + up), verifies, and re-pins the previous tag to roll back.
-- `server.childProcessPattern` `^java` and the stable-pid check find no local java child; the container's own
-  restart count or start time replaces it.
-- `server.healthUrl` / the smoke GET / the contact probe keep working through the portproxy on `127.0.0.1:8080`
-  (IPv4 only, so `localhost` would break).
-- Until that is built, set `server.enabled` to `false` in `loop.config.json` (front-end changes only;
-  `area:backend` proposals become Manual / needs Ve), so the loop never touches a service that is not there.
+**The contact API in the docker-host VM (2026-12-12).** `D:\vms\docker-host\state.json` `contactApi` decides
+the server path on every deploy, restore and verification (`hooks-server.ps1`; absent file or key = `windows`,
+anything unreadable or unknown refuses):
+- `windows`: the NSSM jar path below, unchanged.
+- `vm` (after `plans\2026-12-02-server-architecture\phase3\cutover-contact-api.ps1 -Apply`): the elevated task
+  deploys with that script's `-Redeploy -Commit <sha>` (build the commit in the VM, recreate the container,
+  verify through `127.0.0.1:8080` and Funnel, put the previous files + TAG back on failure). The request model is
+  unchanged (mode, issue, sha on origin/main). The script and the homelab lib it dot-sources live in
+  user-writable checkouts, so the task never runs them in place: it reads each once, checks it against a
+  SHA-256 pin in `hooks-server.ps1` and runs only that copy from `<ElevHome>\vendor\contact-api`, with
+  `-Repo` = the elevated clone, TEMP and gh's config inside ElevHome, `-SkipLoopHealth`. ssh runs with `-F none`
+  and curl with `-q` (homelab #19, plans 55bdb6f), so no user dotfile configures them.
+  **A change to either file refuses VM deploys** (precondition, nothing changed) until the pins are updated here
+  by PR and Ve re-runs `install-task.ps1 -ElevatedOnly`.
+- Mapping onto deploy-server.ps1's exit codes: PASS -> the usual stable-health / Funnel / contact-probe checks
+  (no java pid in the VM; the NSSM service must stay stopped); "blocker(s); nothing changed" or a failure while
+  building the image / writing the stack -> exit 4 (nothing live changed); ROLLED BACK with the previous image
+  serving -> exit 2; a restore that is not healthy -> the restore redeploys the recorded previous sha, else
+  exit 3. A later rollback (rollback mode) redeploys the previous sha recorded at deploy time (the script's own
+  "previous" output, else state.json `contactApiImage`).
+- VM preconditions: pins match, NSSM not Running, the target has `Dockerfile` + `deploy/compose*.yaml`, and the
+  VM's current image is an ancestor of the target (never backwards). `deploy/` is a protected path (a loop PR
+  cannot change what the elevated redeploy applies); `Dockerfile` already was. The session may not touch
+  `docker-host`, `D:\vms` or the VM's address (`neverTouch`).
+- Known gap (same in both homes): the elevated clone's HEAD is the last LOOP deploy (a061643, 2026-11-27); Ve's
+  later commits changed `application.properties` (protected, live-affecting), so merge-pr / deploy-server refuse
+  api changes until the clone's HEAD is past them.
+
 The gh-pages publish clone lives in `clones\solid-website\node_modules\.cache\gh-pages\`. The old loop's copy
 was left owned by Administrators by an elevated run, and under the reduced token git refused it ("dubious
 ownership"), which gh-pages reports as "Failed to get remote.origin.url" (runs 20261116-140147 and
