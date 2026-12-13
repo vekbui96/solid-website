@@ -620,13 +620,13 @@
 <header>
   <div class="wrap">
     <h1>Manifest Debugger</h1>
-    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><span class="filter-pill ok" aria-disabled="true">7 components ok</span><span class="filter-pill ok" aria-disabled="true">34 stories ok</span></div>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><span class="filter-pill ok" aria-disabled="true">7 components ok</span><span class="filter-pill ok" aria-disabled="true">32 stories ok</span></div>
   </div>
 </header>
 <main>
   <div class="wrap">
     <div class="note ok" style="margin-bottom: 16px;">
-              Using <code>react-component-meta</code>. Generation took <strong>1.2s</strong>.
+              Using <code>react-component-meta</code>. Generation took <strong>1.0s</strong>.
             </div>
     <h2 class="section-title">Components</h2>
     <div class="grid" role="list">
@@ -646,19 +646,18 @@
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Button</h2>
       <div class="badges">
-        <label for="c-0-primitives-button-props" class="badge ok as-toggle">7 prop types</label>
+        <label for="c-0-primitives-button-props" class="badge ok as-toggle">8 prop types</label>
         
-        <label for="c-0-primitives-button-stories" class="badge ok as-toggle">8 stories</label>
+        <label for="c-0-primitives-button-stories" class="badge ok as-toggle">9 stories</label>
         
         
       </div>
     </div>
     <div class="meta" title="./src/ui/Button/Button.stories.tsx">primitives-button · ./src/ui/Button/Button.stories.tsx</div>
     
-    <div class="hint">The site&#39;s primary action. The `ai` variant is an accented outline used for
-the Job Analyzer call-to-action. Theming comes entirely from design tokens,
-so it adapts to light and dark scenes automatically.</div>
-    
+    <div class="hint">Thin wrapper over the design system&#39;s button (`ui-button`,</div>
+    <div class="kv"><span class="chip">vekbui96: /design-system). It only puts the
+shared classes on the markup; the look comes from the package and the portfolio theme.</span></div>
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
@@ -677,11 +676,16 @@ so it adapts to light and dark scenes automatically.</div>
           <div class="note ok">
             <div class="row">
               <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
-              <span class="badge ok">7 prop types</span>
+              <span class="badge ok">8 prop types</span>
             </div>
             <pre><code>Component: src\ui\Button\Button.tsx::Button</code></pre>
             <pre><code>Props:</code></pre>
-            <pre><code>children?: Element
+            <pre><code>/**
+ * Fill the row.
+ */
+block?: boolean | undefined
+
+children?: Element
 
 class?: string
 
@@ -692,11 +696,14 @@ disabled?: boolean | undefined
  */
 href?: string
 
-size?: &quot;sm&quot; | &quot;md&quot;
+/**
+ * md = the shared 44px button; lg = the 64px thumb-reach action.
+ */
+size?: &quot;md&quot; | &quot;lg&quot;
 
 type?: &quot;button&quot; | &quot;submit&quot; | &quot;reset&quot;
 
-variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
+variant?: &quot;primary&quot; | &quot;secondary&quot; | &quot;danger&quot; | &quot;danger-outline&quot; | &quot;ghost&quot;</code></pre>
           </div>
         </div>
     
@@ -724,6 +731,16 @@ variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
             </div>
             <div class="note ok">
               <div class="row">
+                <span class="ex-name">Secondary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Secondary = () =&gt; &lt;Button variant=&quot;secondary&quot; size=&quot;md&quot;&gt;Job Analyzer&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
                 <span class="ex-name">Ghost</span>
                 <span class="badge ok">story ok</span>
               </div>
@@ -734,22 +751,22 @@ variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
             </div>
             <div class="note ok">
               <div class="row">
-                <span class="ex-name">AI</span>
+                <span class="ex-name">Danger</span>
                 <span class="badge ok">story ok</span>
               </div>
               
               
-              <pre><code>const AI = () =&gt; &lt;Button variant=&quot;ai&quot; size=&quot;md&quot;&gt;Job Analyzer&lt;/Button&gt;;</code></pre>
+              <pre><code>const Danger = () =&gt; &lt;Button variant=&quot;danger&quot; size=&quot;md&quot;&gt;Delete&lt;/Button&gt;;</code></pre>
               
             </div>
             <div class="note ok">
               <div class="row">
-                <span class="ex-name">Small</span>
+                <span class="ex-name">Large</span>
                 <span class="badge ok">story ok</span>
               </div>
               
-              
-              <pre><code>const Small = () =&gt; &lt;Button variant=&quot;primary&quot; size=&quot;sm&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              <div class="hint">The 64px thumb-reach action.</div>
+              <pre><code>const Large = () =&gt; &lt;Button variant=&quot;primary&quot; size=&quot;lg&quot;&gt;Button&lt;/Button&gt;;</code></pre>
               
             </div>
             <div class="note ok">
@@ -790,12 +807,12 @@ variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
               
               <div class="hint">Every variant at both sizes, enabled and disabled, side by side.</div>
               <pre><code>const AllStates = () =&gt; (
-  &lt;div style=&quot;display: grid; gap: 1rem;&quot;&gt;
-    {([&#39;primary&#39;, &#39;ghost&#39;, &#39;ai&#39;] as const).map((variant) =&gt; (
-      &lt;div style=&quot;display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;&quot;&gt;
+  &lt;div class=&quot;sb-stack&quot;&gt;
+    {VARIANTS.map((variant) =&gt; (
+      &lt;div class=&quot;sb-row&quot;&gt;
         &lt;Button variant={variant}&gt;{variant}&lt;/Button&gt;
-        &lt;Button variant={variant} size=&quot;sm&quot;&gt;
-          {variant} sm
+        &lt;Button variant={variant} size=&quot;lg&quot;&gt;
+          {variant} lg
         &lt;/Button&gt;
         &lt;Button variant={variant} disabled&gt;
           {variant} disabled
@@ -829,17 +846,16 @@ variant?: &quot;primary&quot; | &quot;ghost&quot; | &quot;ai&quot;</code></pre>
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Card</h2>
       <div class="badges">
-        <label for="c-1-primitives-card-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-1-primitives-card-props" class="badge ok as-toggle">5 prop types</label>
         
-        <label for="c-1-primitives-card-stories" class="badge ok as-toggle">5 stories</label>
+        <label for="c-1-primitives-card-stories" class="badge ok as-toggle">4 stories</label>
         
         
       </div>
     </div>
     <div class="meta" title="./src/ui/Card/Card.stories.tsx">primitives-card · ./src/ui/Card/Card.stories.tsx</div>
     
-    <div class="hint">Surface container themed by tokens (so it inverts cleanly in dark scenes).
-Optional `header`/`footer` slots; everything else goes in the body.</div>
+    <div class="hint">Thin wrapper over the design system&#39;s card (`ui-card`): one raised surface, shared classes only.</div>
     
   </div>
 
@@ -859,7 +875,7 @@ Optional `header`/`footer` slots; everything else goes in the body.</div>
           <div class="note ok">
             <div class="row">
               <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
-              <span class="badge ok">6 prop types</span>
+              <span class="badge ok">5 prop types</span>
             </div>
             <pre><code>Component: src\ui\Card\Card.tsx::Card</code></pre>
             <pre><code>Props:</code></pre>
@@ -875,14 +891,9 @@ class?: string
 footer?: Element
 
 /**
- * Optional header / footer regions; body is `children`.
+ * Optional header / footer regions (unstyled; they stack with the body).
  */
-header?: Element
-
-/**
- * Adds hover lift + pointer affordance (clickable cards).
- */
-interactive?: boolean | undefined</code></pre>
+header?: Element</code></pre>
           </div>
         </div>
     
@@ -905,20 +916,7 @@ interactive?: boolean | undefined</code></pre>
               </div>
               
               
-              <pre><code>const Basic = () =&gt; &lt;Card interactive={false}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
-              in dark scenes.
-            &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
-              
-            </div>
-            <div class="note ok">
-              <div class="row">
-                <span class="ex-name">Interactive</span>
-                <span class="badge ok">story ok</span>
-              </div>
-              
-              
-              <pre><code>const Interactive = () =&gt; &lt;Card interactive&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
-              in dark scenes.
+              <pre><code>const Basic = () =&gt; &lt;Card&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;The design system&#39;s card: one raised surface, themed by the portfolio theme in light and dark.
             &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
               
             </div>
@@ -930,13 +928,12 @@ interactive?: boolean | undefined</code></pre>
               
               <div class="hint">With header + footer slots — the shape used by project / experience cards.</div>
               <pre><code>const WithHeaderAndFooter = () =&gt; &lt;Card
-    interactive={false}
     as=&quot;article&quot;
     header={&lt;span&gt;Enterprise Operations Copilot&lt;/span&gt;}
-    footer={(&lt;div style=&quot;display: flex; gap: 0.5rem;&quot;&gt;
+    footer={(&lt;div class=&quot;sb-row&quot;&gt;
       &lt;Tag&gt;Java&lt;/Tag&gt;
       &lt;Tag&gt;AWS&lt;/Tag&gt;
-      &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;
+      &lt;Tag&gt;AI&lt;/Tag&gt;
     &lt;/div&gt;)}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;Natural-language operations over fragmented enterprise data.&lt;/p&gt;)&lt;/Card&gt;;</code></pre>
               
             </div>
@@ -947,26 +944,24 @@ interactive?: boolean | undefined</code></pre>
               </div>
               
               <div class="hint">Header slot only, no footer.</div>
-              <pre><code>const HeaderOnly = () =&gt; &lt;Card interactive={false} as=&quot;section&quot; header={&lt;span&gt;Header only&lt;/span&gt;}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;A surface container themed entirely by design tokens — it inverts cleanly
-              in dark scenes.
+              <pre><code>const HeaderOnly = () =&gt; &lt;Card as=&quot;section&quot; header={&lt;span&gt;Header only&lt;/span&gt;}&gt;(&lt;p style=&quot;margin: 0;&quot;&gt;The design system&#39;s card: one raised surface, themed by the portfolio theme in light and dark.
             &lt;/p&gt;)&lt;/Card&gt;;</code></pre>
               
             </div>
             <div class="note ok">
               <div class="row">
-                <span class="ex-name">Interactive With Slots</span>
+                <span class="ex-name">Project Card</span>
                 <span class="badge ok">story ok</span>
               </div>
               
-              <div class="hint">A clickable project card: interactive, with header and footer.</div>
-              <pre><code>const InteractiveWithSlots = () =&gt; &lt;Card
-    interactive
+              <div class="hint">A project card with header and footer (the shared card has no hover-lift variant).</div>
+              <pre><code>const ProjectCard = () =&gt; &lt;Card
     as=&quot;article&quot;
     header={&lt;span&gt;Spec-Driven Development Harness&lt;/span&gt;}
-    footer={(&lt;div style=&quot;display: flex; gap: 0.5rem;&quot;&gt;
+    footer={(&lt;div class=&quot;sb-row&quot;&gt;
       &lt;Tag&gt;TypeScript&lt;/Tag&gt;
-      &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;
-    &lt;/div&gt;)}&gt;&lt;p style=&quot;margin: 0;&quot;&gt;Hover to see the lift affordance.&lt;/p&gt;&lt;/Card&gt;;</code></pre>
+      &lt;Tag&gt;AI&lt;/Tag&gt;
+    &lt;/div&gt;)}&gt;&lt;p style=&quot;margin: 0;&quot;&gt;Natural-language specs that drive the AI coding tools.&lt;/p&gt;&lt;/Card&gt;;</code></pre>
               
             </div>
         </div>
@@ -989,7 +984,7 @@ interactive?: boolean | undefined</code></pre>
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Dialog</h2>
       <div class="badges">
-        <label for="c-2-primitives-dialog-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-2-primitives-dialog-props" class="badge ok as-toggle">7 prop types</label>
         
         <label for="c-2-primitives-dialog-stories" class="badge ok as-toggle">4 stories</label>
         
@@ -998,12 +993,9 @@ interactive?: boolean | undefined</code></pre>
     </div>
     <div class="meta" title="./src/ui/Dialog/Dialog.stories.tsx">primitives-dialog · ./src/ui/Dialog/Dialog.stories.tsx</div>
     
-    <div class="hint">Accessible modal dialog: `role=&quot;dialog&quot;` + `aria-modal`, Escape to close,
-focus moves in on open and is restored to the trigger on close, Tab is
-trapped inside, and background scroll is locked.
-
-Rendered inline as a fixed-position overlay (no portal) so the design tokens
-and shadow-root styles always apply.</div>
+    <div class="hint">Thin wrapper over the design system&#39;s dialog (`ui-dialog`): a native `&lt;dialog&gt;` opened with
+`showModal()`, so the browser traps focus, closes on Escape and returns focus to the trigger. The
+wrapper adds backdrop-click to close and locks the page&#39;s scroll while open.</div>
     
   </div>
 
@@ -1023,7 +1015,7 @@ and shadow-root styles always apply.</div>
           <div class="note ok">
             <div class="row">
               <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
-              <span class="badge ok">6 prop types</span>
+              <span class="badge ok">7 prop types</span>
             </div>
             <pre><code>Component: src\ui\Dialog\Dialog.tsx::Dialog</code></pre>
             <pre><code>Props:</code></pre>
@@ -1039,6 +1031,11 @@ closeOnBackdrop?: boolean | undefined
 onClose: () =&gt; void
 
 open: boolean
+
+/**
+ * A bottom sheet on phones (a centred dialog from 48rem).
+ */
+sheet?: boolean | undefined
 
 /**
  * Accessible name; wired to the dialog via aria-labelledby.
@@ -1073,12 +1070,12 @@ backdrop to dismiss. Focus returns to the trigger on close.</div>
     &lt;&gt;
       &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open dialog&lt;/Button&gt;
       &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)} title=&quot;Spec-Driven Development Harness&quot;&gt;
-        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;
+        &lt;p class=&quot;ui-dialog__text&quot;&gt;
           A company harness that scales AI-assisted development across an organization.
           Focus is trapped here, Escape closes, and focus returns to the button.
         &lt;/p&gt;
-        &lt;div style=&quot;display: flex; gap: 0.6rem; justify-content: flex-end;&quot;&gt;
-          &lt;Button variant=&quot;ghost&quot; onClick={() =&gt; setOpen(false)}&gt;
+        &lt;div class=&quot;ui-dialog__actions&quot;&gt;
+          &lt;Button variant=&quot;secondary&quot; onClick={() =&gt; setOpen(false)}&gt;
             Cancel
           &lt;/Button&gt;
           &lt;Button onClick={() =&gt; setOpen(false)}&gt;Got it&lt;/Button&gt;
@@ -1102,7 +1099,7 @@ backdrop to dismiss. Focus returns to the trigger on close.</div>
     &lt;&gt;
       &lt;Button onClick={() =&gt; setOpen(true)}&gt;Reopen dialog&lt;/Button&gt;
       &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)} title=&quot;Dialog title&quot;&gt;
-        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;Open on load.&lt;/p&gt;
+        &lt;p class=&quot;ui-dialog__text&quot;&gt;Open on load.&lt;/p&gt;
         &lt;Button onClick={() =&gt; setOpen(false)}&gt;Close&lt;/Button&gt;
       &lt;/Dialog&gt;
     &lt;/&gt;
@@ -1123,7 +1120,7 @@ backdrop to dismiss. Focus returns to the trigger on close.</div>
     &lt;&gt;
       &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open untitled dialog&lt;/Button&gt;
       &lt;Dialog open={open()} onClose={() =&gt; setOpen(false)}&gt;
-        &lt;p style=&quot;margin: 0 0 1.25rem;&quot;&gt;
+        &lt;p class=&quot;ui-dialog__text&quot;&gt;
           A dialog without a title heading.
         &lt;/p&gt;
         &lt;Button onClick={() =&gt; setOpen(false)}&gt;Close&lt;/Button&gt;
@@ -1151,7 +1148,7 @@ backdrop to dismiss. Focus returns to the trigger on close.</div>
         title=&quot;Confirm before leaving&quot;
         closeOnBackdrop={false}
       &gt;
-        &lt;p style=&quot;margin: 0 0 1.25rem; color: var(--muted);&quot;&gt;
+        &lt;p class=&quot;ui-dialog__text&quot;&gt;
           Backdrop clicks are ignored here.
         &lt;/p&gt;
         &lt;Button onClick={() =&gt; setOpen(false)}&gt;Done&lt;/Button&gt;
@@ -1366,9 +1363,8 @@ steps: ReasoningStep[]</code></pre>
     </div>
     <div class="meta" title="./src/ui/SkipLink/SkipLink.stories.tsx">helpers-skiplink · ./src/ui/SkipLink/SkipLink.stories.tsx</div>
     
-    <div class="hint">Keyboard-only &quot;skip to content&quot; link. Hidden until focused, then appears at
-the top-left so keyboard users can jump past the nav. Place it as the first
-focusable element on the page.</div>
+    <div class="hint">Keyboard-only &quot;skip to content&quot; link: the shared primary button, hidden until focused, then at the
+top-left so keyboard users can jump past the nav. Place it as the first focusable element on the page.</div>
     
   </div>
 
@@ -1423,7 +1419,7 @@ href?: string</code></pre>
               <pre><code>const Default = () =&gt; (
   &lt;div style=&quot;position: relative; height: 120px;&quot;&gt;
     &lt;SkipLink href=&quot;#main&quot; /&gt;
-    &lt;p style=&quot;color: var(--muted);&quot;&gt;Press Tab — the skip link slides in at the top-left.&lt;/p&gt;
+    &lt;p class=&quot;loading&quot;&gt;Press Tab — the skip link slides in at the top-left.&lt;/p&gt;
   &lt;/div&gt;
 );</code></pre>
               
@@ -1438,7 +1434,7 @@ href?: string</code></pre>
               <pre><code>const CustomLabel = () =&gt; (
   &lt;div style=&quot;position: relative; height: 120px;&quot;&gt;
     &lt;SkipLink href=&quot;#projects&quot;&gt;Skip to projects&lt;/SkipLink&gt;
-    &lt;p style=&quot;color: var(--muted);&quot;&gt;Press Tab: this one jumps to #projects.&lt;/p&gt;
+    &lt;p class=&quot;loading&quot;&gt;Press Tab: this one jumps to #projects.&lt;/p&gt;
   &lt;/div&gt;
 );</code></pre>
               
@@ -1465,15 +1461,14 @@ href?: string</code></pre>
       <div class="badges">
         <label for="c-5-primitives-tag-props" class="badge ok as-toggle">4 prop types</label>
         
-        <label for="c-5-primitives-tag-stories" class="badge ok as-toggle">7 stories</label>
+        <label for="c-5-primitives-tag-stories" class="badge ok as-toggle">5 stories</label>
         
         
       </div>
     </div>
     <div class="meta" title="./src/ui/Tag/Tag.stories.tsx">primitives-tag · ./src/ui/Tag/Tag.stories.tsx</div>
     
-    <div class="hint">A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`
-is supplied (discipline filters). The `ai` variant is an accented outline.</div>
+    <div class="hint">Thin wrapper over the design system&#39;s badge and chip: shared classes only, no styling of its own.</div>
     
   </div>
 
@@ -1502,13 +1497,15 @@ is supplied (discipline filters). The `ai` variant is an accented outline.</div>
 class?: string
 
 /**
- * When provided, the Tag becomes an interactive toggle (`&lt;button&gt;` with
- * `aria-pressed`) — the project filter pills. When omitted it renders as a
- * static chip (`&lt;span&gt;`) — e.g. skill tags.
+ * When provided, the Tag becomes a toggle: the shared chip (`ui-chip`, a `&lt;button&gt;` with `aria-pressed`),
+ * like the project filter pills. When omitted it is a static inline badge (`ui-badge ui-badge--sm`).
  */
 pressed?: boolean | undefined
 
-variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
+/**
+ * Static tags only: the badge&#39;s tone (accent by default).
+ */
+tone?: &quot;danger&quot; | &quot;accent&quot; | &quot;ok&quot; | &quot;warn&quot;</code></pre>
           </div>
         </div>
     
@@ -1530,7 +1527,7 @@ variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
                 <span class="badge ok">story ok</span>
               </div>
               
-              <div class="hint">Static chip — used for skill tags (Java, AWS, …).</div>
+              <div class="hint">Static tag (the shared inline badge) — skill tags (Java, AWS, …).</div>
               <pre><code>const Static = () =&gt; &lt;Tag&gt;Backend&lt;/Tag&gt;;</code></pre>
               
             </div>
@@ -1540,7 +1537,7 @@ variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
                 <span class="badge ok">story ok</span>
               </div>
               
-              <div class="hint">Interactive toggle — the discipline filter pills.</div>
+              <div class="hint">Interactive toggle (the shared chip) — the discipline filter pills.</div>
               <pre><code>const Filter = () =&gt; &lt;Tag pressed={false}&gt;Frontend&lt;/Tag&gt;;</code></pre>
               
             </div>
@@ -1556,32 +1553,19 @@ variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
             </div>
             <div class="note ok">
               <div class="row">
-                <span class="ex-name">AI</span>
+                <span class="ex-name">Tones</span>
                 <span class="badge ok">story ok</span>
               </div>
               
-              <div class="hint">The ✦ AI variant — gradient border + glow to draw the click.</div>
-              <pre><code>const AI = () =&gt; &lt;Tag variant=&quot;ai&quot; pressed={false}&gt;AI&lt;/Tag&gt;;</code></pre>
-              
-            </div>
-            <div class="note ok">
-              <div class="row">
-                <span class="ex-name">AI Selected</span>
-                <span class="badge ok">story ok</span>
-              </div>
-              
-              
-              <pre><code>const AISelected = () =&gt; &lt;Tag variant=&quot;ai&quot; pressed&gt;AI&lt;/Tag&gt;;</code></pre>
-              
-            </div>
-            <div class="note ok">
-              <div class="row">
-                <span class="ex-name">AI Static</span>
-                <span class="badge ok">story ok</span>
-              </div>
-              
-              <div class="hint">The AI variant as a static chip (no `pressed`, renders a `&lt;span&gt;`).</div>
-              <pre><code>const AIStatic = () =&gt; &lt;Tag variant=&quot;ai&quot;&gt;AI&lt;/Tag&gt;;</code></pre>
+              <div class="hint">Static tags in each tone: a quiet label, always with a word, never colour alone.</div>
+              <pre><code>const Tones = () =&gt; (
+  &lt;div class=&quot;sb-row&quot;&gt;
+    &lt;Tag&gt;accent&lt;/Tag&gt;
+    &lt;Tag tone=&quot;ok&quot;&gt;ok&lt;/Tag&gt;
+    &lt;Tag tone=&quot;warn&quot;&gt;warn&lt;/Tag&gt;
+    &lt;Tag tone=&quot;danger&quot;&gt;danger&lt;/Tag&gt;
+  &lt;/div&gt;
+);</code></pre>
               
             </div>
             <div class="note ok">
@@ -1590,20 +1574,12 @@ variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
                 <span class="badge ok">story ok</span>
               </div>
               
-              <div class="hint">Every variant in each mode: static, filter off, filter on.</div>
+              <div class="hint">Each mode: static, filter off, filter on.</div>
               <pre><code>const AllStates = () =&gt; (
-  &lt;div style=&quot;display: grid; gap: 0.75rem;&quot;&gt;
-    {([&#39;default&#39;, &#39;ai&#39;] as const).map((variant) =&gt; (
-      &lt;div style=&quot;display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;&quot;&gt;
-        &lt;Tag variant={variant}&gt;{variant} static&lt;/Tag&gt;
-        &lt;Tag variant={variant} pressed={false}&gt;
-          {variant} filter
-        &lt;/Tag&gt;
-        &lt;Tag variant={variant} pressed&gt;
-          {variant} selected
-        &lt;/Tag&gt;
-      &lt;/div&gt;
-    ))}
+  &lt;div class=&quot;sb-row&quot;&gt;
+    &lt;Tag&gt;static&lt;/Tag&gt;
+    &lt;Tag pressed={false}&gt;filter&lt;/Tag&gt;
+    &lt;Tag pressed&gt;selected&lt;/Tag&gt;
   &lt;/div&gt;
 );</code></pre>
               
@@ -1637,9 +1613,8 @@ variant?: &quot;ai&quot; | &quot;default&quot;</code></pre>
     </div>
     <div class="meta" title="./src/ui/VisuallyHidden/VisuallyHidden.stories.tsx">helpers-visuallyhidden · ./src/ui/VisuallyHidden/VisuallyHidden.stories.tsx</div>
     
-    <div class="hint">Hides content visually while keeping it available to screen readers — for
-labels, status messages, and extra context that sighted users get from
-layout but assistive tech doesn&#39;t.</div>
+    <div class="hint">Hides content visually while keeping it available to screen readers. Uses the design system&#39;s
+`.visually-hidden` (base.css, loaded by the page that hosts the component: Storybook loads it).</div>
     
   </div>
 
@@ -1689,7 +1664,7 @@ layout but assistive tech doesn&#39;t.</div>
 the DOM or use a screen reader to confirm. Here it gives an icon button an
 accessible name.</div>
               <pre><code>const Default = () =&gt; (
-  &lt;button type=&quot;button&quot; style=&quot;font-size: 1.2rem; padding: 0.5rem 0.7rem;&quot;&gt;
+  &lt;button type=&quot;button&quot; class=&quot;ui-button ui-button--secondary&quot;&gt;
     ✦&lt;VisuallyHidden&gt;Run the AI job analyzer&lt;/VisuallyHidden&gt;
   &lt;/button&gt;
 );</code></pre>

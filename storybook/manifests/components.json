@@ -13,22 +13,28 @@
           "description": ""
         },
         {
+          "id": "primitives-button--secondary",
+          "name": "Secondary",
+          "snippet": "const Secondary = () => <Button variant=\"secondary\" size=\"md\">Job Analyzer</Button>;",
+          "description": ""
+        },
+        {
           "id": "primitives-button--ghost",
           "name": "Ghost",
           "snippet": "const Ghost = () => <Button variant=\"ghost\" size=\"md\">Button</Button>;",
           "description": ""
         },
         {
-          "id": "primitives-button--ai",
-          "name": "AI",
-          "snippet": "const AI = () => <Button variant=\"ai\" size=\"md\">Job Analyzer</Button>;",
+          "id": "primitives-button--danger",
+          "name": "Danger",
+          "snippet": "const Danger = () => <Button variant=\"danger\" size=\"md\">Delete</Button>;",
           "description": ""
         },
         {
-          "id": "primitives-button--small",
-          "name": "Small",
-          "snippet": "const Small = () => <Button variant=\"primary\" size=\"sm\">Button</Button>;",
-          "description": ""
+          "id": "primitives-button--large",
+          "name": "Large",
+          "snippet": "const Large = () => <Button variant=\"primary\" size=\"lg\">Button</Button>;",
+          "description": "The 64px thumb-reach action."
         },
         {
           "id": "primitives-button--disabled",
@@ -51,53 +57,78 @@
         {
           "id": "primitives-button--all-states",
           "name": "All States",
-          "snippet": "const AllStates = () => (\r\n  <div style=\"display: grid; gap: 1rem;\">\r\n    {(['primary', 'ghost', 'ai'] as const).map((variant) => (\r\n      <div style=\"display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;\">\r\n        <Button variant={variant}>{variant}</Button>\r\n        <Button variant={variant} size=\"sm\">\r\n          {variant} sm\r\n        </Button>\r\n        <Button variant={variant} disabled>\r\n          {variant} disabled\r\n        </Button>\r\n        <Button variant={variant} href=\"#\">\r\n          {variant} link\r\n        </Button>\r\n      </div>\r\n    ))}\r\n  </div>\r\n);",
+          "snippet": "const AllStates = () => (\r\n  <div class=\"sb-stack\">\r\n    {VARIANTS.map((variant) => (\r\n      <div class=\"sb-row\">\r\n        <Button variant={variant}>{variant}</Button>\r\n        <Button variant={variant} size=\"lg\">\r\n          {variant} lg\r\n        </Button>\r\n        <Button variant={variant} disabled>\r\n          {variant} disabled\r\n        </Button>\r\n        <Button variant={variant} href=\"#\">\r\n          {variant} link\r\n        </Button>\r\n      </div>\r\n    ))}\r\n  </div>\r\n);",
           "description": "Every variant at both sizes, enabled and disabled, side by side."
         }
       ],
       "import": "import { Button } from \"./Button\";",
-      "jsDocTags": {},
+      "jsDocTags": {
+        "vekbui96": [
+          "/design-system). It only puts the\r\nshared classes on the markup; the look comes from the package and the portfolio theme."
+        ]
+      },
       "subcomponents": {},
-      "description": "The site's primary action. The `ai` variant is an accented outline used for\r\nthe Job Analyzer call-to-action. Theming comes entirely from design tokens,\r\nso it adapts to light and dark scenes automatically.",
+      "description": "Thin wrapper over the design system's button (`ui-button`,",
       "reactComponentMeta": {
         "displayName": "Button",
         "exportName": "Button",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\Button\\Button.tsx",
-        "description": "The site's primary action. The `ai` variant is an accented outline used for\r\nthe Job Analyzer call-to-action. Theming comes entirely from design tokens,\r\nso it adapts to light and dark scenes automatically.",
+        "description": "Thin wrapper over the design system's button (`ui-button`,",
+        "jsDocTags": {
+          "vekbui96": [
+            "/design-system). It only puts the\r\nshared classes on the markup; the look comes from the package and the portfolio theme."
+          ]
+        },
         "props": {
           "variant": {
             "name": "variant",
             "required": false,
             "type": {
               "name": "enum",
-              "raw": "\"primary\" | \"ghost\" | \"ai\"",
+              "raw": "\"primary\" | \"secondary\" | \"danger\" | \"danger-outline\" | \"ghost\"",
               "value": [
                 {
                   "value": "\"primary\""
                 },
                 {
-                  "value": "\"ghost\""
+                  "value": "\"secondary\""
                 },
                 {
-                  "value": "\"ai\""
+                  "value": "\"danger\""
+                },
+                {
+                  "value": "\"danger-outline\""
+                },
+                {
+                  "value": "\"ghost\""
                 }
               ]
             }
           },
           "size": {
             "name": "size",
+            "description": "md = the shared 44px button; lg = the 64px thumb-reach action.",
             "required": false,
             "type": {
               "name": "enum",
-              "raw": "\"sm\" | \"md\"",
+              "raw": "\"md\" | \"lg\"",
               "value": [
                 {
-                  "value": "\"sm\""
+                  "value": "\"md\""
                 },
                 {
-                  "value": "\"md\""
+                  "value": "\"lg\""
                 }
               ]
+            }
+          },
+          "block": {
+            "name": "block",
+            "description": "Fill the row.",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
             }
           },
           "href": {
@@ -163,43 +194,37 @@
         {
           "id": "primitives-card--basic",
           "name": "Basic",
-          "snippet": "const Basic = () => <Card interactive={false}>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
-          "description": ""
-        },
-        {
-          "id": "primitives-card--interactive",
-          "name": "Interactive",
-          "snippet": "const Interactive = () => <Card interactive>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
+          "snippet": "const Basic = () => <Card>(<p style=\"margin: 0;\">The design system's card: one raised surface, themed by the portfolio theme in light and dark.\r\n            </p>)</Card>;",
           "description": ""
         },
         {
           "id": "primitives-card--with-header-and-footer",
           "name": "With Header And Footer",
-          "snippet": "const WithHeaderAndFooter = () => <Card\r\n    interactive={false}\r\n    as=\"article\"\r\n    header={<span>Enterprise Operations Copilot</span>}\r\n    footer={(<div style=\"display: flex; gap: 0.5rem;\">\r\n      <Tag>Java</Tag>\r\n      <Tag>AWS</Tag>\r\n      <Tag variant=\"ai\">AI</Tag>\r\n    </div>)}>(<p style=\"margin: 0;\">Natural-language operations over fragmented enterprise data.</p>)</Card>;",
+          "snippet": "const WithHeaderAndFooter = () => <Card\r\n    as=\"article\"\r\n    header={<span>Enterprise Operations Copilot</span>}\r\n    footer={(<div class=\"sb-row\">\r\n      <Tag>Java</Tag>\r\n      <Tag>AWS</Tag>\r\n      <Tag>AI</Tag>\r\n    </div>)}>(<p style=\"margin: 0;\">Natural-language operations over fragmented enterprise data.</p>)</Card>;",
           "description": "With header + footer slots — the shape used by project / experience cards."
         },
         {
           "id": "primitives-card--header-only",
           "name": "Header Only",
-          "snippet": "const HeaderOnly = () => <Card interactive={false} as=\"section\" header={<span>Header only</span>}>(<p style=\"margin: 0;\">A surface container themed entirely by design tokens — it inverts cleanly\r\n              in dark scenes.\r\n            </p>)</Card>;",
+          "snippet": "const HeaderOnly = () => <Card as=\"section\" header={<span>Header only</span>}>(<p style=\"margin: 0;\">The design system's card: one raised surface, themed by the portfolio theme in light and dark.\r\n            </p>)</Card>;",
           "description": "Header slot only, no footer."
         },
         {
-          "id": "primitives-card--interactive-with-slots",
-          "name": "Interactive With Slots",
-          "snippet": "const InteractiveWithSlots = () => <Card\r\n    interactive\r\n    as=\"article\"\r\n    header={<span>Spec-Driven Development Harness</span>}\r\n    footer={(<div style=\"display: flex; gap: 0.5rem;\">\r\n      <Tag>TypeScript</Tag>\r\n      <Tag variant=\"ai\">AI</Tag>\r\n    </div>)}><p style=\"margin: 0;\">Hover to see the lift affordance.</p></Card>;",
-          "description": "A clickable project card: interactive, with header and footer."
+          "id": "primitives-card--project-card",
+          "name": "Project Card",
+          "snippet": "const ProjectCard = () => <Card\r\n    as=\"article\"\r\n    header={<span>Spec-Driven Development Harness</span>}\r\n    footer={(<div class=\"sb-row\">\r\n      <Tag>TypeScript</Tag>\r\n      <Tag>AI</Tag>\r\n    </div>)}><p style=\"margin: 0;\">Natural-language specs that drive the AI coding tools.</p></Card>;",
+          "description": "A project card with header and footer (the shared card has no hover-lift variant)."
         }
       ],
       "import": "import { Card } from \"./Card\";",
       "jsDocTags": {},
       "subcomponents": {},
-      "description": "Surface container themed by tokens (so it inverts cleanly in dark scenes).\r\nOptional `header`/`footer` slots; everything else goes in the body.",
+      "description": "Thin wrapper over the design system's card (`ui-card`): one raised surface, shared classes only.",
       "reactComponentMeta": {
         "displayName": "Card",
         "exportName": "Card",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\Card\\Card.tsx",
-        "description": "Surface container themed by tokens (so it inverts cleanly in dark scenes).\r\nOptional `header`/`footer` slots; everything else goes in the body.",
+        "description": "Thin wrapper over the design system's card (`ui-card`): one raised surface, shared classes only.",
         "props": {
           "as": {
             "name": "as",
@@ -224,18 +249,9 @@
               ]
             }
           },
-          "interactive": {
-            "name": "interactive",
-            "description": "Adds hover lift + pointer affordance (clickable cards).",
-            "required": false,
-            "type": {
-              "name": "boolean",
-              "raw": "boolean | undefined"
-            }
-          },
           "header": {
             "name": "header",
-            "description": "Optional header / footer regions; body is `children`.",
+            "description": "Optional header / footer regions (unstyled; they stack with the body).",
             "required": false,
             "type": {
               "name": "Element",
@@ -277,37 +293,37 @@
         {
           "id": "primitives-dialog--default",
           "name": "Default",
-          "snippet": "const Default = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Spec-Driven Development Harness\">\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">\r\n          A company harness that scales AI-assisted development across an organization.\r\n          Focus is trapped here, Escape closes, and focus returns to the button.\r\n        </p>\r\n        <div style=\"display: flex; gap: 0.6rem; justify-content: flex-end;\">\r\n          <Button variant=\"ghost\" onClick={() => setOpen(false)}>\r\n            Cancel\r\n          </Button>\r\n          <Button onClick={() => setOpen(false)}>Got it</Button>\r\n        </div>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "snippet": "const Default = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Spec-Driven Development Harness\">\r\n        <p class=\"ui-dialog__text\">\r\n          A company harness that scales AI-assisted development across an organization.\r\n          Focus is trapped here, Escape closes, and focus returns to the button.\r\n        </p>\r\n        <div class=\"ui-dialog__actions\">\r\n          <Button variant=\"secondary\" onClick={() => setOpen(false)}>\r\n            Cancel\r\n          </Button>\r\n          <Button onClick={() => setOpen(false)}>Got it</Button>\r\n        </div>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
           "description": "Open it, then try: Escape to close, Tab to cycle focus inside, click the\r\nbackdrop to dismiss. Focus returns to the trigger on close."
         },
         {
           "id": "primitives-dialog--open",
           "name": "Open",
-          "snippet": "const Open = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Reopen dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Dialog title\">\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">Open on load.</p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "snippet": "const Open = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Reopen dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)} title=\"Dialog title\">\r\n        <p class=\"ui-dialog__text\">Open on load.</p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
           "description": "Starts open, so the open state shows without clicking (useful in previews)."
         },
         {
           "id": "primitives-dialog--no-title",
           "name": "No Title",
-          "snippet": "const NoTitle = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open untitled dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)}>\r\n        <p style=\"margin: 0 0 1.25rem;\">\r\n          A dialog without a title heading.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "snippet": "const NoTitle = () => {\r\n  const [open, setOpen] = createSignal(true);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open untitled dialog</Button>\r\n      <Dialog open={open()} onClose={() => setOpen(false)}>\r\n        <p class=\"ui-dialog__text\">\r\n          A dialog without a title heading.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Close</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
           "description": "No `title`: no heading is rendered and `aria-labelledby` is omitted."
         },
         {
           "id": "primitives-dialog--backdrop-locked",
           "name": "Backdrop Locked",
-          "snippet": "const BackdropLocked = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open locked dialog</Button>\r\n      <Dialog\r\n        open={open()}\r\n        onClose={() => setOpen(false)}\r\n        title=\"Confirm before leaving\"\r\n        closeOnBackdrop={false}\r\n      >\r\n        <p style=\"margin: 0 0 1.25rem; color: var(--muted);\">\r\n          Backdrop clicks are ignored here.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Done</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
+          "snippet": "const BackdropLocked = () => {\r\n  const [open, setOpen] = createSignal(false);\r\n  return (\r\n    <>\r\n      <Button onClick={() => setOpen(true)}>Open locked dialog</Button>\r\n      <Dialog\r\n        open={open()}\r\n        onClose={() => setOpen(false)}\r\n        title=\"Confirm before leaving\"\r\n        closeOnBackdrop={false}\r\n      >\r\n        <p class=\"ui-dialog__text\">\r\n          Backdrop clicks are ignored here.\r\n        </p>\r\n        <Button onClick={() => setOpen(false)}>Done</Button>\r\n      </Dialog>\r\n    </>\r\n  );\r\n};",
           "description": "`closeOnBackdrop={false}`: clicking outside does nothing; use Escape or the button."
         }
       ],
       "import": "import { Dialog } from \"./Dialog\";",
       "jsDocTags": {},
       "subcomponents": {},
-      "description": "Accessible modal dialog: `role=\"dialog\"` + `aria-modal`, Escape to close,\r\nfocus moves in on open and is restored to the trigger on close, Tab is\r\ntrapped inside, and background scroll is locked.\r\n\r\nRendered inline as a fixed-position overlay (no portal) so the design tokens\r\nand shadow-root styles always apply.",
+      "description": "Thin wrapper over the design system's dialog (`ui-dialog`): a native `<dialog>` opened with\r\n`showModal()`, so the browser traps focus, closes on Escape and returns focus to the trigger. The\r\nwrapper adds backdrop-click to close and locks the page's scroll while open.",
       "reactComponentMeta": {
         "displayName": "Dialog",
         "exportName": "Dialog",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\Dialog\\Dialog.tsx",
-        "description": "Accessible modal dialog: `role=\"dialog\"` + `aria-modal`, Escape to close,\r\nfocus moves in on open and is restored to the trigger on close, Tab is\r\ntrapped inside, and background scroll is locked.\r\n\r\nRendered inline as a fixed-position overlay (no portal) so the design tokens\r\nand shadow-root styles always apply.",
+        "description": "Thin wrapper over the design system's dialog (`ui-dialog`): a native `<dialog>` opened with\r\n`showModal()`, so the browser traps focus, closes on Escape and returns focus to the trigger. The\r\nwrapper adds backdrop-click to close and locks the page's scroll while open.",
         "props": {
           "open": {
             "name": "open",
@@ -337,6 +353,15 @@
           "closeOnBackdrop": {
             "name": "closeOnBackdrop",
             "description": "Close when the backdrop is clicked (default true).",
+            "required": false,
+            "type": {
+              "name": "boolean",
+              "raw": "boolean | undefined"
+            }
+          },
+          "sheet": {
+            "name": "sheet",
+            "description": "A bottom sheet on phones (a centred dialog from 48rem).",
             "required": false,
             "type": {
               "name": "boolean",
@@ -450,25 +475,25 @@
         {
           "id": "helpers-skiplink--default",
           "name": "Default",
-          "snippet": "const Default = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#main\" />\r\n    <p style=\"color: var(--muted);\">Press Tab — the skip link slides in at the top-left.</p>\r\n  </div>\r\n);",
+          "snippet": "const Default = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#main\" />\r\n    <p class=\"loading\">Press Tab — the skip link slides in at the top-left.</p>\r\n  </div>\r\n);",
           "description": "Press Tab to reveal the link (it's hidden until focused)."
         },
         {
           "id": "helpers-skiplink--custom-label",
           "name": "Custom Label",
-          "snippet": "const CustomLabel = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#projects\">Skip to projects</SkipLink>\r\n    <p style=\"color: var(--muted);\">Press Tab: this one jumps to #projects.</p>\r\n  </div>\r\n);",
+          "snippet": "const CustomLabel = () => (\r\n  <div style=\"position: relative; height: 120px;\">\r\n    <SkipLink href=\"#projects\">Skip to projects</SkipLink>\r\n    <p class=\"loading\">Press Tab: this one jumps to #projects.</p>\r\n  </div>\r\n);",
           "description": "Custom target and label. Press Tab to reveal it."
         }
       ],
       "import": "import { SkipLink } from \"./SkipLink\";",
       "jsDocTags": {},
       "subcomponents": {},
-      "description": "Keyboard-only \"skip to content\" link. Hidden until focused, then appears at\r\nthe top-left so keyboard users can jump past the nav. Place it as the first\r\nfocusable element on the page.",
+      "description": "Keyboard-only \"skip to content\" link: the shared primary button, hidden until focused, then at the\r\ntop-left so keyboard users can jump past the nav. Place it as the first focusable element on the page.",
       "reactComponentMeta": {
         "displayName": "SkipLink",
         "exportName": "SkipLink",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\SkipLink\\SkipLink.tsx",
-        "description": "Keyboard-only \"skip to content\" link. Hidden until focused, then appears at\r\nthe top-left so keyboard users can jump past the nav. Place it as the first\r\nfocusable element on the page.",
+        "description": "Keyboard-only \"skip to content\" link: the shared primary button, hidden until focused, then at the\r\ntop-left so keyboard users can jump past the nav. Place it as the first focusable element on the page.",
         "props": {
           "href": {
             "name": "href",
@@ -499,13 +524,13 @@
           "id": "primitives-tag--static",
           "name": "Static",
           "snippet": "const Static = () => <Tag>Backend</Tag>;",
-          "description": "Static chip — used for skill tags (Java, AWS, …)."
+          "description": "Static tag (the shared inline badge) — skill tags (Java, AWS, …)."
         },
         {
           "id": "primitives-tag--filter",
           "name": "Filter",
           "snippet": "const Filter = () => <Tag pressed={false}>Frontend</Tag>;",
-          "description": "Interactive toggle — the discipline filter pills."
+          "description": "Interactive toggle (the shared chip) — the discipline filter pills."
         },
         {
           "id": "primitives-tag--filter-selected",
@@ -514,59 +539,54 @@
           "description": ""
         },
         {
-          "id": "primitives-tag--ai",
-          "name": "AI",
-          "snippet": "const AI = () => <Tag variant=\"ai\" pressed={false}>AI</Tag>;",
-          "description": "The ✦ AI variant — gradient border + glow to draw the click."
-        },
-        {
-          "id": "primitives-tag--ai-selected",
-          "name": "AI Selected",
-          "snippet": "const AISelected = () => <Tag variant=\"ai\" pressed>AI</Tag>;",
-          "description": ""
-        },
-        {
-          "id": "primitives-tag--ai-static",
-          "name": "AI Static",
-          "snippet": "const AIStatic = () => <Tag variant=\"ai\">AI</Tag>;",
-          "description": "The AI variant as a static chip (no `pressed`, renders a `<span>`)."
+          "id": "primitives-tag--tones",
+          "name": "Tones",
+          "snippet": "const Tones = () => (\r\n  <div class=\"sb-row\">\r\n    <Tag>accent</Tag>\r\n    <Tag tone=\"ok\">ok</Tag>\r\n    <Tag tone=\"warn\">warn</Tag>\r\n    <Tag tone=\"danger\">danger</Tag>\r\n  </div>\r\n);",
+          "description": "Static tags in each tone: a quiet label, always with a word, never colour alone."
         },
         {
           "id": "primitives-tag--all-states",
           "name": "All States",
-          "snippet": "const AllStates = () => (\r\n  <div style=\"display: grid; gap: 0.75rem;\">\r\n    {(['default', 'ai'] as const).map((variant) => (\r\n      <div style=\"display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;\">\r\n        <Tag variant={variant}>{variant} static</Tag>\r\n        <Tag variant={variant} pressed={false}>\r\n          {variant} filter\r\n        </Tag>\r\n        <Tag variant={variant} pressed>\r\n          {variant} selected\r\n        </Tag>\r\n      </div>\r\n    ))}\r\n  </div>\r\n);",
-          "description": "Every variant in each mode: static, filter off, filter on."
+          "snippet": "const AllStates = () => (\r\n  <div class=\"sb-row\">\r\n    <Tag>static</Tag>\r\n    <Tag pressed={false}>filter</Tag>\r\n    <Tag pressed>selected</Tag>\r\n  </div>\r\n);",
+          "description": "Each mode: static, filter off, filter on."
         }
       ],
       "import": "import { Tag } from \"./Tag\";",
       "jsDocTags": {},
       "subcomponents": {},
-      "description": "A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`\r\nis supplied (discipline filters). The `ai` variant is an accented outline.",
+      "description": "Thin wrapper over the design system's badge and chip: shared classes only, no styling of its own.",
       "reactComponentMeta": {
         "displayName": "Tag",
         "exportName": "Tag",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\Tag\\Tag.tsx",
-        "description": "A pill/chip. Static by default (skill tags); becomes a toggle when `pressed`\r\nis supplied (discipline filters). The `ai` variant is an accented outline.",
+        "description": "Thin wrapper over the design system's badge and chip: shared classes only, no styling of its own.",
         "props": {
-          "variant": {
-            "name": "variant",
+          "tone": {
+            "name": "tone",
+            "description": "Static tags only: the badge's tone (accent by default).",
             "required": false,
             "type": {
               "name": "enum",
-              "raw": "\"ai\" | \"default\"",
+              "raw": "\"danger\" | \"accent\" | \"ok\" | \"warn\"",
               "value": [
                 {
-                  "value": "\"ai\""
+                  "value": "\"danger\""
                 },
                 {
-                  "value": "\"default\""
+                  "value": "\"accent\""
+                },
+                {
+                  "value": "\"ok\""
+                },
+                {
+                  "value": "\"warn\""
                 }
               ]
             }
           },
           "pressed": {
             "name": "pressed",
-            "description": "When provided, the Tag becomes an interactive toggle (`<button>` with\r\n`aria-pressed`) — the project filter pills. When omitted it renders as a\r\nstatic chip (`<span>`) — e.g. skill tags.",
+            "description": "When provided, the Tag becomes a toggle: the shared chip (`ui-chip`, a `<button>` with `aria-pressed`),\r\nlike the project filter pills. When omitted it is a static inline badge (`ui-badge ui-badge--sm`).",
             "required": false,
             "type": {
               "name": "boolean",
@@ -600,7 +620,7 @@
         {
           "id": "helpers-visuallyhidden--default",
           "name": "Default",
-          "snippet": "const Default = () => (\r\n  <button type=\"button\" style=\"font-size: 1.2rem; padding: 0.5rem 0.7rem;\">\r\n    ✦<VisuallyHidden>Run the AI job analyzer</VisuallyHidden>\r\n  </button>\r\n);",
+          "snippet": "const Default = () => (\r\n  <button type=\"button\" class=\"ui-button ui-button--secondary\">\r\n    ✦<VisuallyHidden>Run the AI job analyzer</VisuallyHidden>\r\n  </button>\r\n);",
           "description": "The hidden text is read by screen readers but takes no visual space — inspect\r\nthe DOM or use a screen reader to confirm. Here it gives an icon button an\r\naccessible name."
         },
         {
@@ -613,12 +633,12 @@
       "import": "import { VisuallyHidden } from \"./VisuallyHidden\";",
       "jsDocTags": {},
       "subcomponents": {},
-      "description": "Hides content visually while keeping it available to screen readers — for\r\nlabels, status messages, and extra context that sighted users get from\r\nlayout but assistive tech doesn't.",
+      "description": "Hides content visually while keeping it available to screen readers. Uses the design system's\r\n`.visually-hidden` (base.css, loaded by the page that hosts the component: Storybook loads it).",
       "reactComponentMeta": {
         "displayName": "VisuallyHidden",
         "exportName": "VisuallyHidden",
         "filePath": "D:\\projects\\solid-website\\src\\ui\\VisuallyHidden\\VisuallyHidden.tsx",
-        "description": "Hides content visually while keeping it available to screen readers — for\r\nlabels, status messages, and extra context that sighted users get from\r\nlayout but assistive tech doesn't.",
+        "description": "Hides content visually while keeping it available to screen readers. Uses the design system's\r\n`.visually-hidden` (base.css, loaded by the page that hosts the component: Storybook loads it).",
         "props": {
           "children": {
             "name": "children",
@@ -634,7 +654,7 @@
   },
   "meta": {
     "docgen": "react-component-meta",
-    "durationMs": 1221,
+    "durationMs": 952,
     "engine": "solid-component-meta"
   }
 }
