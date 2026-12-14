@@ -1292,6 +1292,23 @@ $script:ObservedStepCovers = [ordered]@{ plan = @('approval', 'plan', 'branch');
 $script:AutoApproveDir = 'D:\hub\state\auto-approve'
 $script:AutoApprovalText = 'auto (ops hub, 24 h veto window, no hold)'
 $script:AutoLabels = @('loop:auto', 'loop:hold', 'loop:auto-stopped')
+# Backend auto-approval (Ve, 2026-12-14, hands-free decision H2: auto-approve after a 24 h veto window, server changes
+# included when they have backup coverage and an automatic rollback). The hub's classes for solid-website-api; a
+# backend PR merges as `auto` only under one of these, a frontend PR never does. Gates, loop side:
+#  - backup coverage: the contact API keeps no data (loop.config.json server.dataDirs is empty); the day it does,
+#    backend auto-approval stops (fail closed) until the backup covers it and this rule is changed deliberately
+#  - automatic rollback: deploy-server.ps1 (VM: cutover-contact-api.ps1 -Redeploy) restores the previous image when
+#    verification fails; the protected paths (application*.properties, Dockerfile, deploy/, pom identity) stay out
+#  - always Ve: email / templates / Resend (mail sent under Ve's name), CORS / security / auth, config, secrets
+$script:AutoBackendClasses = @('backend-fix', 'backend-tests')
+$script:AutoBackendNever = @(
+    '(?i)(mail|resend|template)',
+    '(?i)(cors|csp|security|auth|login|oauth|ratelimit|rate-limit)',
+    '(?i)^src/main/resources/',
+    '(?i)(secret|credential|password|apikey|api-key|token)',
+    '(?i)(migration|schema|\.sql$|repository|entity|storage)',
+    '(?i)(contactrequest|/ops/|trustedprox|serveraddress)'
+)
 
 # loop.config.json stepMinutes over the contract's defaults (a missing or non-positive value keeps the default).
 function Get-StepMinutes {
@@ -1500,11 +1517,20 @@ function Get-AutoApprovalDecision {
 # filename, previous_filename, additions, deletions) and additions + deletions. Frontend repo only. Returns Ok,
 # Reasons, Files (count), Lines.
 function Get-AutoScopeVerdict {
-    param([object[]]$Files = @(), $Rule, [string]$RepoArea = 'frontend')
+    param([object[]]$Files = @(), $Rule, [string]$RepoArea = 'frontend', [int]$ServerDataDirs = 0)
     $fs = @($Files | Where-Object { $_ })
     $lines = 0; foreach ($f in $fs) { $lines += [int]"$($f.additions)" + [int]"$($f.deletions)" }
     $why = New-Object System.Collections.ArrayList
-    if ($RepoArea -ne 'frontend') { [void]$why.Add("auto-approved changes are frontend only; this PR is in a $RepoArea repo") }
+    $cls = ''; if ($Rule) { $cls = "$($Rule.class)" }
+    $isBackendClass = ($script:AutoBackendClasses -contains $cls)
+    $extraNever = @()
+    if ($RepoArea -eq 'frontend') {
+        if ($isBackendClass) { [void]$why.Add("class $cls is for the backend repo; this PR is in the frontend repo") }
+    } elseif ($RepoArea -eq 'backend') {
+        if (-not $isBackendClass) { [void]$why.Add("auto-approved backend changes need a backend class ($($script:AutoBackendClasses -join ', ')); the record's class is '$cls'") }
+        if ($ServerDataDirs -gt 0) { [void]$why.Add("the server keeps data (loop.config.json server.dataDirs); backend auto-approval covers a stateless API only, until its backup coverage is checked") }
+        $extraNever = $script:AutoBackendNever
+    } else { [void]$why.Add("auto-approved changes are frontend or backend only; this PR is in a $RepoArea repo") }
     if (-not $Rule) { [void]$why.Add('no rule in the auto-approval record') }
     else {
         $maxF = 0; [void][int]::TryParse("$($Rule.maxFiles)", [ref]$maxF); $maxL = 0; [void][int]::TryParse("$($Rule.maxLines)", [ref]$maxL)
@@ -1512,7 +1538,7 @@ function Get-AutoScopeVerdict {
         $count = @($fs | ForEach-Object { "$($_.filename)" } | Select-Object -Unique).Count
         if ($count -gt $maxF) { [void]$why.Add("$count files changed, the rule allows $maxF") }
         if ($lines -gt $maxL) { [void]$why.Add("$lines lines changed (additions + deletions), the rule allows $maxL") }
-        $allow = @($Rule.allow | Where-Object { $_ }); $never = @($Rule.never | Where-Object { $_ })
+        $allow = @($Rule.allow | Where-Object { $_ }); $never = @(@($Rule.never) + @($extraNever) | Where-Object { $_ })
         foreach ($n in $names) {
             $hit = $null; $ok = $false
             try {

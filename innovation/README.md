@@ -137,6 +137,12 @@ Edit it in `D:\projects\solid-website\innovation`, commit, push; the next run pi
   open and the runner labels the issue `loop:auto-stopped` (removing `loop:auto` and `loop:in-progress`).
   To build it anyway, remove and re-add `approved` and remove `loop:auto-stopped`; the next run continues
   the open PR. Summaries and run data say `approval: auto (ops hub, 24 h veto window, no hold)`.
+- **Backend auto-approval (you, 2026-12-14, hands-free H2).** The same 24 h hub flow covers small `area:backend`
+  proposals under the classes `backend-fix` / `backend-tests` once the hub's registry enables them. Loop-side gate
+  (gate-rules.ps1 `Get-AutoScopeVerdict`): a backend PR merges as `auto` only under a backend class, only while the
+  API keeps no data (`server.dataDirs` empty: nothing to back up), never touching mail / Resend / templates, CORS,
+  security / auth / the rate limiter, `src/main/resources/`, `ContactRequest`, config, secrets or deploy files;
+  the server deploy rolls back by itself when verification fails. A backend class never approves a front-end PR.
 
 ## Labels
 

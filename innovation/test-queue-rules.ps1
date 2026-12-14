@@ -933,7 +933,28 @@ Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'never list') 'never win
 $v = Get-AutoScopeVerdict -Files @((FileRow 'docs/new.md' -Prev 'innovation/LOOP.md')) -Rule $rule
 Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'innovation/LOOP.md matches the never list') 'a rename is judged on both names'
 $v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule $rule -RepoArea 'backend'
-Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'frontend only') 'backend repo: never auto'
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'need a backend class') 'backend repo under a frontend class: never auto'
+# backend auto-approval (Ve, 2026-12-14, H2): only under a backend class, stateless API, no always-Ve paths
+$brule = [pscustomobject]@{ version = 1; class = 'backend-fix'; allow = @('^src/main/java/.*\.java$', '^src/test/java/.*\.java$'); never = @('(^|/)\.env', '^innovation/', '(?i)application[^/]*\.(properties|ya?ml)$'); maxFiles = 4; maxLines = 120 }
+$bf = 'src/main/java/com/vebui/api/contact/ContactController.java'
+$v = Get-AutoScopeVerdict -Files @((FileRow $bf 20 5), (FileRow 'src/test/java/com/vebui/api/contact/ContactControllerTest.java' 30)) -Rule $brule -RepoArea 'backend'
+Check ($v.Ok) "backend-fix in the backend repo: ok ($(@($v.Reasons) -join '; '))"
+$v = Get-AutoScopeVerdict -Files @((FileRow $bf)) -Rule $brule -RepoArea 'backend' -ServerDataDirs 1
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'keeps data') 'backend auto stops once the server keeps data (backup coverage not checked)'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/main/java/com/vebui/api/mail/ResendMailer.java')) -Rule $brule -RepoArea 'backend'
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'never list') 'mail sent under Ve''s name stays Ve''s'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/main/java/com/vebui/api/config/CorsConfig.java')) -Rule $brule -RepoArea 'backend'
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'never list') 'CORS stays Ve''s'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/main/java/com/vebui/api/security/RateLimitFilter.java')) -Rule $brule -RepoArea 'backend'
+Check (-not $v.Ok) 'security / rate limit stays Ve''s'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/main/resources/static/x.java')) -Rule $brule -RepoArea 'backend'
+Check (-not $v.Ok) 'src/main/resources stays Ve''s'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/main/java/com/vebui/personalsiteapi/web/ContactRequest.java')) -Rule $brule -RepoArea 'backend'
+Check (-not $v.Ok) 'the contact contract (ContactRequest) changes only in an area:both issue'
+$v = Get-AutoScopeVerdict -Files @((FileRow 'src/App.tsx')) -Rule $brule -RepoArea 'frontend'
+Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'for the backend repo') 'a backend class never approves a frontend PR'
+$v = Get-AutoScopeVerdict -Files @((FileRow $bf)) -Rule $brule -RepoArea 'both'
+Check (-not $v.Ok) 'an unknown repo area: refused'
 $v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule ([pscustomobject]@{ allow = @('('); never = @(); maxFiles = 3; maxLines = 100 })
 Check (-not $v.Ok -and (@($v.Reasons) -join ';') -match 'invalid pattern') 'an invalid rule pattern fails closed'
 $v = Get-AutoScopeVerdict -Files @((FileRow 'README.md')) -Rule $null
@@ -958,7 +979,7 @@ Check ($rlT -match "EndClass = 'step-timeout'" -and $rlT -match 'Start-ReducedAn
 Check ($rlT -notmatch 'ViaPolicyOutcomes') 'no reference to the cardlens-only via-policy state'
 Check ($mpT -match 'MERGE-PR AUTO-SCOPE' -and $mpT -match 'Get-AutoScopeVerdict' -and $mpT -match 'auto-stopped-\$Issue' -and $mpT.IndexOf('Get-AutoScopeVerdict') -lt $mpT.IndexOf("'pr', 'merge'")) 'merge-pr checks AUTO-SCOPE before merging'
 Check ($caT -match 'Get-AutoApprovalDecision' -and $caT -match "'auto'") 'check-approval decides auto approvals'
-Check ($lmT -match '\*\*Goal:\*\* G<1-4>' -and $lmT -match '\*\*Auto-class:\*\* docs \| tests \| copy \| small-fix \| none' -and $lmT -match '\*\*Files:\*\*' -and $lmT -match '\*\*Size:\*\* ~<N> lines' -and $lmT -match 'MERGE-PR AUTO-SCOPE') 'LOOP.md: proposal declaration lines and the AUTO-SCOPE stop'
+Check ($lmT -match '\*\*Goal:\*\* G<1-4>' -and $lmT -match '\*\*Auto-class:\*\* docs \| tests \| copy \| small-fix \| backend-fix \| backend-tests \| none' -and $lmT -match '\*\*Files:\*\*' -and $lmT -match '\*\*Size:\*\* ~<N> lines' -and $lmT -match 'MERGE-PR AUTO-SCOPE') 'LOOP.md: proposal declaration lines and the AUTO-SCOPE stop'
 Check ($lmT -notmatch 'one of the 5 slots') 'LOOP.md says 3 slots'
 
 # ---- Ve's Ops loop controls (kit loop-controls.ps1; its own tests + the wiring here) -------------------------------
