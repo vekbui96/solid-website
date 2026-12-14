@@ -485,6 +485,11 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    reliability; small (Size S or M, one session). Data integrity outranks features. Never propose: anything
    in rule 7, new paid services, analytics/tracking, changes to `innovation/`, `.claude/` or `.github/`.
    Ideas that need anything in rule 8 may be proposed only marked **Manual / needs Ve**.
+   **When to mark Manual / needs Ve (Ve, 2026-12-14, hands-free H2).** Only for: money or paid services; new
+   secrets or tokens; anything public under Ve's name or legal (content claims about Ve, mail sent in his name);
+   deleting data; changes to the loop's rules; and the rule-8 items without an automatic rollback (config,
+   CORS, the container / deploy files, the jar identity). An API (`area:backend`) change on its own is NOT
+   Manual: the API keeps no data and `deploy-server.ps1` puts the previous version back when verification fails.
    **A spec instead of a proposal** when the idea is a real feature too big for one session that would
    otherwise only ever appear as Manual / needs Ve: open ONE spec (step 7) if `slots.mayOpenSpec`
    is true (it uses one of your `newThisRun`). Never split a big feature into unlinked proposals instead.
@@ -515,7 +520,7 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
    ```
    <!-- innovation-loop -->
    **Goal:** G<1-4> <goal name>
-   **Auto-class:** docs | tests | copy | small-fix | none
+   **Auto-class:** docs | tests | copy | small-fix | backend-fix | backend-tests | none
    **Files:** `path/one`, `path/two`
    **Size:** ~<N> lines
    ## What
@@ -539,8 +544,13 @@ checks, plan, branch, gates, PR, merge and deploy. Then you end (section 6).
      `G2 a few minutes of checking in keeps Ve up to date`, `G3 a feature Ve uses and loves`,
      `G4 Ve understands the system`.
    - **Auto-class:** `docs` (documentation only), `tests` (tests only), `copy` (visible text only), `small-fix`
-     (a small front-end fix), or `none` (anything else: server, data, dependencies, config, a new feature, or
-     when unsure). Only the first four can be auto-approved, and only front-end changes.
+     (a small front-end fix), `backend-fix` (a small `area:backend` fix in `src/main/java` + its tests),
+     `backend-tests` (`area:backend` tests only), or `none` (anything else: data, dependencies, config, a new
+     feature, or when unsure). The first four are for front-end changes, the backend classes for
+     `solid-website-api` only (Ve, 2026-12-14, hands-free H2: the API keeps no data and its deploy rolls back by
+     itself). A backend class never covers mail / Resend / templates (mail goes out under Ve's name), CORS,
+     security, auth or the rate limiter, `src/main/resources/`, the contact contract (`ContactRequest`), the pom,
+     config, secrets or deploy files: those are `none`.
    - **Files:** every file the change will touch, repo-relative, each in backticks.
    - **Size:** your estimate of the lines changed (added + removed), e.g. `~40 lines`. If the build ends up
      bigger or touching other files, an auto-approved build is stopped before the merge (`MERGE-PR AUTO-SCOPE`).

@@ -102,7 +102,7 @@ try {
     # Get-AutoScopeVerdict). If it grew, nothing is merged: the runner stops the build, leaves the PR open and hands
     # the issue back to the owner (loop:auto-stopped).
     if ($autoRec) {
-        $av = Get-AutoScopeVerdict -Files $files -Rule $autoRec.rule -RepoArea "$($repoCfg.area)"
+        $av = Get-AutoScopeVerdict -Files $files -Rule $autoRec.rule -RepoArea "$($repoCfg.area)" -ServerDataDirs @(Get-Cfg 'server.dataDirs' | Where-Object { $_ }).Count
         if (-not $av.Ok) {
             $why = "grew past the small-change rule: $(@($av.Reasons) -join '; ')"
             Save-State "auto-stopped-$Issue" @{ issue = $Issue; repo = $repoCfg.name; pr = $Pr; headSha = $headSha; files = $av.Files; lines = $av.Lines; why = $why; atUtc = [DateTime]::UtcNow.ToString('o') }
